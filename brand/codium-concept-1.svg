@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
+  <!-- Concept 1: Modular 4-Block C (Role / Task / Style / Format) -->
+  <!-- Top horizontal block -->
+  <rect x="34" y="18" width="60" height="22" rx="11" fill="#2563EB"/>
+  <!-- Left vertical block -->
+  <rect x="20" y="34" width="22" height="52" rx="11" fill="#4F46E5"/>
+  <!-- Bottom horizontal block -->
+  <rect x="34" y="80" width="60" height="22" rx="11" fill="#14B8A6"/>
+  <!-- Inner spark / active prompt block -->
+  <rect x="56" y="49" width="22" height="22" rx="7" fill="#F59E0B"/>
+</svg>

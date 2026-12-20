@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><rect width="256" height="256" rx="57.6" fill="#111111"/><g transform="translate(39.8 39.8) scale(1.47)" fill="none">
+  <!-- Codium School — Concept 3B Official Mark -->
+  <rect x="6" y="6" width="108" height="108" rx="28" fill="#ffffff"/>
+  <!-- Sculpted geometric C with crisp forward '>' play/code negative space -->
+  <path
+    d="M84.6 38.2C78.7 31.3 69.9 27 60 27C41.8 27 27 41.8 27 60C27 78.2 41.8 93 60 93C69.9 93 78.7 88.7 84.6 81.8L72.2 71.4C69.2 74.9 64.9 77 60 77C50.6 77 43 69.4 43 60C43 50.6 50.6 43 60 43C64.9 43 69.2 45.1 72.2 48.6L84.6 38.2Z"
+    fill="#ffffff"
+  />
+  <!-- Crisp geometric notch creating the bold '>' chevron bite inside the C -->
+  <path d="M56 46L73 60L56 74V46Z" fill="#ffffff"/>
+</g></svg>

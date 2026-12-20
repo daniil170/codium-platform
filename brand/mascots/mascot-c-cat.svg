@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Mascot C: Curious Orange Cat "Pixel" — Pure Flat Vector -->
+  <!-- Cat Ears -->
+  <path d="M48 112L54 42L108 78Z" fill="#F97316"/>
+  <path d="M208 112L202 42L148 78Z" fill="#F97316"/>
+  <!-- Inner Ears (Indigo AI accent) -->
+  <path d="M62 96L65 60L94 80Z" fill="#4F46E5"/>
+  <path d="M194 96L191 60L162 80Z" fill="#4F46E5"/>
+  <!-- Rounded Geometric Cat Head -->
+  <rect x="44" y="70" width="168" height="142" rx="68" fill="#F97316"/>
+  <!-- Soft Peach Muzzle Area -->
+  <ellipse cx="128" cy="166" rx="44" ry="28" fill="#FFF7ED"/>
+  <!-- Curious Bright Eyes -->
+  <circle cx="94" cy="128" r="18" fill="#FFFFFF"/>
+  <circle cx="162" cy="128" r="18" fill="#FFFFFF"/>
+  <circle cx="97" cy="128" r="10" fill="#18181B"/>
+  <circle cx="159" cy="128" r="10" fill="#18181B"/>
+  <circle cx="101" cy="124" r="3.5" fill="#FFFFFF"/>
+  <circle cx="163" cy="124" r="3.5" fill="#FFFFFF"/>
+  <!-- Cute Nose & Smile -->
+  <path d="M120 156H136L128 165Z" fill="#18181B"/>
+  <path d="M112 172C118 178 124 178 128 172C132 178 138 178 144 172" stroke="#18181B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Indigo Collar Tag Accent -->
+  <rect x="108" y="204" width="40" height="14" rx="7" fill="#4F46E5"/>
+</svg>

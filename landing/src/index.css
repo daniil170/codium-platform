@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  --o: #FF6A13;
+  --od: #D94E05;
+  --om: #FF9A55;
+  --ol: #FFD7B8;
+  --oxl: #FFEBD8;
+  --bg: #FFF8F0;
+  --card: #FFFDF9;
+  --ink: #2B1A10;
+  --on: #FFF8F0;
+  --board: #F6E2CC;
+  --ai: #4F46E5;
+  --ai-soft: #EEF2FF;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Onest', system-ui, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    line-height: 1.14;
+  }
+}
+
+.dot-bg {
+  background-image: radial-gradient(rgba(43, 26, 16, 0.14) 1.5px, transparent 2px);
+  background-size: 28px 28px;
+}
+
+.nb-card {
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.nb-card-lg {
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  padding: 12px 22px;
+  background: var(--o);
+  color: #1B0E05;
+  font-weight: 700;
+  box-shadow: 0 4px 0 var(--ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  cursor: pointer;
+}
+
+.nb-btn:hover {
+  background: #FF7A2B;
+}
+
+.nb-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.nb-btn-alt {
+  background: var(--card);
+  color: var(--ink);
+}
+
+.nb-btn-alt:hover {
+  background: var(--oxl);
+}
+
+.nb-btn-dark {
+  background: var(--ink);
+  color: var(--on);
+}
+
+.nb-btn-dark:hover {
+  background: #3F2719;
+}
+
+.r1 { border-radius: 30px 30px 8px 30px; }
+.r2 { border-radius: 8px 30px 30px 30px; }
+.r3 { border-radius: 30px 8px 30px 30px; }
+.r4 { border-radius: 24px 24px 24px 6px; }
+
+@keyframes codi-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-bob {
+  animation: codi-bob 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bob { animation: none; }
+}

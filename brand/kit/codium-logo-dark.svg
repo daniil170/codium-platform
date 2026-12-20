@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120" fill="none">
+  <rect x="6" y="14" width="92" height="92" rx="23" fill="#F97316"/>
+  <g transform="translate(6, 14) scale(0.7667)">
+    <path d="M86 36A34 34 0 1 0 86 84L74 72A17 17 0 0 1 54 74L68 60L54 46A17 17 0 0 1 74 48Z" fill="#FFFFFF"/>
+  </g>
+  <text x="116" y="73" fill="#FFFFFF" font-family="'Onest', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="38" font-weight="800" letter-spacing="-0.03em">Codium</text>
+  <text x="270" y="73" fill="#FAFAFA" font-family="'Onest', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="38" font-weight="500" letter-spacing="-0.02em">School</text>
+</svg>

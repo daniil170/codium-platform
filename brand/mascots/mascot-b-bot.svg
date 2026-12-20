@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Mascot B: Friendly Companion Cube-Bot "Codi-Bot" — Pure Flat Vector -->
+  <!-- Side Indigo Ear-Blocks -->
+  <rect x="16" y="96" width="24" height="64" rx="12" fill="#4F46E5"/>
+  <rect x="216" y="96" width="24" height="64" rx="12" fill="#4F46E5"/>
+  <!-- Top Signal Cap -->
+  <rect x="114" y="24" width="28" height="22" rx="11" fill="#4F46E5"/>
+  <!-- Main Orange Companion Body -->
+  <rect x="34" y="42" width="188" height="172" rx="52" fill="#F97316"/>
+  <!-- Inner Deep Graphite Face Screen -->
+  <rect x="58" y="72" width="140" height="106" rx="32" fill="#18181B"/>
+  <!-- Joyful Code Eyes ('>' and '<' rounded chevrons) + Smile -->
+  <path d="M84 106L104 118L84 130" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M172 106L152 118L172 130" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Subtle Indigo Smile / Underscore Accent -->
+  <path d="M114 148C120 154 136 154 142 148" stroke="#818CF8" stroke-width="9" stroke-linecap="round"/>
+</svg>

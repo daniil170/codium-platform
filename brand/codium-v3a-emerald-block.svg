@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
+  <!-- Concept 3A: Emerald Badge + Geometric C + Mint Building Block -->
+  <rect x="8" y="8" width="104" height="104" rx="28" fill="#059669"/>
+  <path d="M78 41.5C73.2 36.2 66.2 33 58.5 33C43.8 33 32 45 32 60C32 75 43.8 87 58.5 87C66.2 87 73.2 83.8 78 78.5" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+  <rect x="64" y="52" width="16" height="16" rx="4.5" fill="#A7F3D0"/>
+</svg>

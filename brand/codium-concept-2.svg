@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
+  <!-- Concept 2: Code Bracket C + AI Spark -->
+  <path d="M74 24L32 54.5C28.5 57 28.5 63 32 65.5L74 96" stroke="#1E1B4B" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 4-point AI spark inside the bracket -->
+  <path d="M84 39C85.5 49.5 90.5 54.5 101 56C90.5 57.5 85.5 62.5 84 73C82.5 62.5 77.5 57.5 67 56C77.5 54.5 82.5 49.5 84 39Z" fill="#0EA5E9"/>
+  <circle cx="95" cy="36" r="5" fill="#FB7185"/>
+</svg>

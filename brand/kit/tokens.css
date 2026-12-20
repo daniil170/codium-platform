@@ -1,0 +1,39 @@
+/* Codium School — Design System Tokens */
+:root {
+  /* Primary Brand (School, CTAs, Active Tabs) */
+  --color-primary: #F97316;
+  --color-primary-hover: #EA580C;
+  --color-primary-soft: #FFF7ED;
+
+  /* Secondary Accent (AI Sandbox, AI Tutor, AI Badges) */
+  --color-ai: #4F46E5;
+  --color-ai-soft: #EEF2FF;
+
+  /* Neutrals — Light Theme */
+  --color-bg: #FAFAFA;
+  --color-surface: #FFFFFF;
+  --color-border: #E4E4E7;
+  --color-text: #18181B;
+  --color-text-muted: #52525B;
+
+  /* Status Colors */
+  --color-success: #10B981;
+  --color-success-soft: #ECFDF5;
+  --color-danger: #EF4444;
+  --color-danger-soft: #FEF2F2;
+  --color-xp: #F59E0B;
+  --color-xp-soft: #FFFBEB;
+
+  /* Typography */
+  --font-display: 'Onest', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'Onest', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  --color-bg: #18181B;
+  --color-surface: #27272A;
+  --color-border: #3F3F46;
+  --color-text: #FAFAFA;
+  --color-text-muted: #A1A1AA;
+}

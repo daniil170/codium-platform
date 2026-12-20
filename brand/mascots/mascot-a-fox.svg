@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Mascot A: Geometric Fox "Codi" — Pure Flat Vector -->
+  <!-- Left & Right Ears -->
+  <path d="M40 42L96 80L48 128Z" fill="#EA580C"/>
+  <path d="M216 42L160 80L208 128Z" fill="#EA580C"/>
+  <!-- Inner Ears (Indigo AI accent) -->
+  <path d="M52 60L84 82L57 110Z" fill="#4F46E5"/>
+  <path d="M204 60L172 82L199 110Z" fill="#4F46E5"/>
+  <!-- Main Geometric Fox Head -->
+  <path d="M44 108C44 78 78 64 128 64C178 64 212 78 212 108C212 152 174 198 128 214C82 198 44 152 44 108Z" fill="#F97316"/>
+  <!-- Warm Peach Cheeks -->
+  <path d="M46 124C56 160 88 194 128 212C110 192 98 170 96 148C76 144 58 136 46 124Z" fill="#FFF7ED"/>
+  <path d="M210 124C200 160 168 194 128 212C146 192 158 170 160 148C180 144 198 136 210 124Z" fill="#FFF7ED"/>
+  <!-- Indigo Smart Glasses -->
+  <rect x="66" y="106" width="52" height="36" rx="14" fill="#FFFFFF" stroke="#4F46E5" stroke-width="8"/>
+  <rect x="138" y="106" width="52" height="36" rx="14" fill="#FFFFFF" stroke="#4F46E5" stroke-width="8"/>
+  <path d="M118 122H138" stroke="#4F46E5" stroke-width="8" stroke-linecap="round"/>
+  <!-- Expressive Pupils -->
+  <circle cx="94" cy="124" r="9" fill="#18181B"/>
+  <circle cx="162" cy="124" r="9" fill="#18181B"/>
+  <circle cx="97" cy="120" r="3" fill="#FFFFFF"/>
+  <circle cx="165" cy="120" r="3" fill="#FFFFFF"/>
+  <!-- Nose -->
+  <path d="M116 164C116 159 121 156 128 156C135 156 140 159 140 164C140 170 133 177 128 177C123 177 116 170 116 164Z" fill="#18181B"/>
+</svg>
