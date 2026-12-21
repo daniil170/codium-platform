@@ -1,59 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NeuronBackground } from "@/components/NeuronBackground";
 import { ProgramRoadmap } from "@/components/ProgramRoadmap";
 import { RobotIcon } from "@/components/RobotIcon";
 import { HeroPreviewWidget } from "@/components/HeroPreviewWidget";
 import { TeamSection } from "@/components/TeamSection";
+import { IntroSplash } from "@/components/IntroSplash";
 
 export default function Home() {
   const [dark, setDark] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setShowIntro(false), 2400);
-    return () => clearTimeout(timer);
-  }, []);
-
   return (
     <div className={dark ? "dark" : ""}>
-      {/* Intro Splash with animated robot drawing */}
-      {showIntro && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#FFFBF7] text-zinc-900 transition-opacity duration-500 dark:bg-zinc-950 dark:text-zinc-50">
-          <svg
-            viewBox="0 0 120 120"
-            className="h-28 w-28 text-orange-500"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {/* Antenna */}
-            <path d="M60 14v12" className="animate-draw" />
-            <circle cx="60" cy="10" r="4" className="animate-draw" />
-            {/* Head */}
-            <rect x="24" y="28" width="72" height="58" rx="16" className="animate-draw" />
-            {/* Ears */}
-            <path d="M16 48v18M104 48v18" className="animate-draw" />
-            {/* Eyes */}
-            <circle cx="44" cy="54" r="6" className="animate-draw" />
-            <circle cx="76" cy="54" r="6" className="animate-draw" />
-            {/* Smile */}
-            <path d="M46 72c5 5 23 5 28 0" className="animate-draw" />
-          </svg>
-          <p className="animate-fade-up mt-5 text-2xl font-bold tracking-tight">
-            Codium <span className="text-orange-500">School</span>
-          </p>
-          <button
-            onClick={() => setShowIntro(false)}
-            className="mt-6 text-xs text-zinc-400 hover:text-orange-500"
-          >
-            Пропустить →
-          </button>
-        </div>
-      )}
+      {showIntro && <IntroSplash onFinish={() => setShowIntro(false)} />}
 
       <div className="relative min-h-screen bg-[#FFFBF7] text-zinc-900 transition-colors duration-300 dark:bg-zinc-950 dark:text-zinc-100">
         <NeuronBackground dark={dark} />

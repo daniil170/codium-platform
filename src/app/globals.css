@@ -34,3 +34,20 @@
   opacity: 0;
   animation: fadeInUp 0.7s ease-out 0.9s forwards;
 }
+
+@keyframes revealLogo {
+  0% {
+    clip-path: inset(100% 0 0 0 round 16px);
+    opacity: 0.2;
+    transform: scale(0.92);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 16px);
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-reveal {
+  animation: revealLogo 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
