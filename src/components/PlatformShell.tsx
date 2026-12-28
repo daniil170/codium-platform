@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { href: "/app/messages", label: "Мессенджер", roles: ["student", "teacher", "parent"] },
   { href: "/app/lessons", label: "Уроки и конспекты", roles: ["student", "teacher"] },
   { href: "/app/workspace", label: "Песочница & Код", roles: ["student", "teacher"] },
+  { href: "/app/games", label: "Игры и XP", roles: ["student"] },
   { href: "/app/league", label: "Лига и портфолио", roles: ["student"] },
   { href: "/app/teacher", label: "Преподаватель", roles: ["teacher"] },
   { href: "/app/parent", label: "Родитель", roles: ["parent"] },
