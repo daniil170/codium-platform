@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { RobotIcon } from "./RobotIcon";
 import type { UserRole } from "@/lib/platform-data";
@@ -21,9 +21,17 @@ const NAV_ITEMS = [
 
 export function PlatformShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [dark, setDark] = useState(false);
   const [role, setRole] = useState<UserRole>("student");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const switchRole = (nextRole: UserRole) => {
+    setRole(nextRole);
+    if (nextRole === "student") router.push("/app");
+    if (nextRole === "teacher") router.push("/app/teacher");
+    if (nextRole === "parent") router.push("/app/parent");
+  };
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(role));
 
@@ -68,7 +76,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                   <button
                     key={r.id}
                     type="button"
-                    onClick={() => setRole(r.id)}
+                    onClick={() => switchRole(r.id)}
                     className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                       role === r.id
                         ? "bg-orange-500 text-white"
@@ -114,7 +122,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                   <button
                     key={r.id}
                     type="button"
-                    onClick={() => setRole(r.id)}
+                    onClick={() => switchRole(r.id)}
                     className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold ${
                       role === r.id
                         ? "bg-orange-500 text-white"
