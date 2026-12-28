@@ -201,58 +201,91 @@ export default function CallsPage() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-zinc-800 bg-zinc-900/90 px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-center gap-3 border-t border-zinc-800 bg-zinc-900/95 px-4 py-4">
           <button
             type="button"
             onClick={toggleMic}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            title={micOn ? "Выключить микрофон" : "Включить микрофон"}
+            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
               micOn
                 ? "bg-zinc-800 text-white hover:bg-zinc-700"
-                : "bg-red-500/20 text-red-400"
+                : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
             }`}
           >
-            {micOn ? "Микрофон вкл" : "Микрофон выкл"}
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+              {!micOn && <line x1="3" y1="3" x2="21" y2="21" className="text-red-400" />}
+            </svg>
+            <span className="hidden sm:inline">{micOn ? "Микрофон" : "Без звука"}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleCam}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            title={camOn ? "Выключить камеру" : "Включить камеру"}
+            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
               camOn
                 ? "bg-zinc-800 text-white hover:bg-zinc-700"
-                : "bg-red-500/20 text-red-400"
+                : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
             }`}
           >
-            {camOn ? "Камера вкл" : "Камера выкл"}
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m22 8-6 4 6 4V8Z" />
+              <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+              {!camOn && <line x1="2" y1="2" x2="22" y2="22" className="text-red-400" />}
+            </svg>
+            <span className="hidden sm:inline">{camOn ? "Камера" : "Камера выкл"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setHandRaised((h) => !h)}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            title="Поднять руку"
+            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
               handRaised
-                ? "bg-orange-500 text-white"
+                ? "bg-orange-500 text-white shadow-md shadow-orange-500/25"
                 : "bg-zinc-800 text-white hover:bg-zinc-700"
             }`}
           >
-            {handRaised ? "Рука поднята" : "Поднять руку"}
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v0" />
+              <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+              <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+            </svg>
+            <span className="hidden sm:inline">{handRaised ? "Рука поднята" : "Рука"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setChatOpen((c) => !c)}
-            className="cursor-pointer rounded-xl bg-zinc-800 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-700"
+            title="Чат урока"
+            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
+              chatOpen
+                ? "bg-indigo-500 text-white"
+                : "bg-zinc-800 text-white hover:bg-zinc-700"
+            }`}
           >
-            {chatOpen ? "Скрыть чат" : "Чат урока"}
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span className="hidden sm:inline">Чат</span>
           </button>
 
           {inCall && (
             <button
               type="button"
               onClick={leaveCall}
-              className="cursor-pointer rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+              title="Выйти из звонка"
+              className="flex cursor-pointer items-center gap-2 rounded-2xl bg-red-600 px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-red-600/20 transition-all hover:bg-red-700 active:scale-95"
             >
-              Выйти
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+                <line x1="22" y1="2" x2="2" y2="22" />
+              </svg>
+              <span>Выйти</span>
             </button>
           )}
         </div>

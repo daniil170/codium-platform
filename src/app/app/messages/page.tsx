@@ -7,6 +7,7 @@ export default function MessagesPage() {
   const [chats, setChats] = useState<ChatThread[]>(INITIAL_CHATS);
   const [activeId, setActiveId] = useState<string>(INITIAL_CHATS[0].id);
   const [input, setInput] = useState("");
+  const [typingChatId, setTypingChatId] = useState<string | null>(null);
 
   const activeChat = chats.find((c) => c.id === activeId) ?? chats[0];
 
@@ -14,33 +15,61 @@ export default function MessagesPage() {
     e.preventDefault();
     if (!input.trim()) return;
     const text = input.trim();
+    const targetChatId = activeChat.id;
     setInput("");
 
     setChats((prev) =>
-      prev.map((chat) => {
-        if (chat.id !== activeChat.id) return chat;
-        const nextMessages = [
-          ...chat.messages,
-          {
-            id: `m-${Date.now()}`,
-            sender: "me" as const,
-            author: "Вы",
-            text,
-            time: "Сейчас",
-          },
-        ];
-        if (chat.id === "codibot") {
-          nextMessages.push({
-            id: `m-${Date.now() + 1}`,
-            sender: "other" as const,
-            author: "Коди-бот",
-            text: "Отличная мысль! Попробуй сформулировать это в 4 блоках: Роль, Задача, Стиль, Формат.",
-            time: "Сейчас",
-          });
-        }
-        return { ...chat, unread: 0, messages: nextMessages };
-      })
+      prev.map((chat) =>
+        chat.id === targetChatId
+          ? {
+              ...chat,
+              unread: 0,
+              messages: [
+                ...chat.messages,
+                {
+                  id: `m-${Date.now()}`,
+                  sender: "me" as const,
+                  author: "Вы",
+                  text,
+                  time: "Сейчас",
+                },
+              ],
+            }
+          : chat
+      )
     );
+
+    if (targetChatId === "codibot" || targetChatId === "teacher") {
+      setTypingChatId(targetChatId);
+      setTimeout(() => {
+        setTypingChatId(null);
+        setChats((prev) =>
+          prev.map((chat) =>
+            chat.id === targetChatId
+              ? {
+                  ...chat,
+                  messages: [
+                    ...chat.messages,
+                    {
+                      id: `m-${Date.now() + 1}`,
+                      sender: "other" as const,
+                      author:
+                        targetChatId === "codibot"
+                          ? "Коди-бот"
+                          : "Даниил Ивакин",
+                      text:
+                        targetChatId === "codibot"
+                          ? "Отличная мысль! Попробуй сформулировать это в 4 блоках: Роль, Задача, Стиль, Формат."
+                          : "Принял! Посмотрю на уроке или чуть позже в проверке.",
+                      time: "Сейчас",
+                    },
+                  ],
+                }
+              : chat
+          )
+        );
+      }, 1200);
+    }
   };
 
   return (
@@ -100,7 +129,20 @@ export default function MessagesPage() {
             <div>
               <div className="text-sm font-bold">{activeChat.name}</div>
               <div className="text-xs text-emerald-600 dark:text-emerald-400">
-                {activeChat.online ? "В сети" : "Не в сети"}
+                {typingChatId === activeChat.id ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-orange-500">
+                    <span>печатает</span>
+                    <span className="inline-flex gap-0.5">
+                      <span className="h-1 w-1 animate-bounce rounded-full bg-orange-500 [animation-delay:0ms]" />
+                      <span className="h-1 w-1 animate-bounce rounded-full bg-orange-500 [animation-delay:150ms]" />
+                      <span className="h-1 w-1 animate-bounce rounded-full bg-orange-500 [animation-delay:300ms]" />
+                    </span>
+                  </span>
+                ) : activeChat.online ? (
+                  "В сети"
+                ) : (
+                  "Не в сети"
+                )}
               </div>
             </div>
           </div>
@@ -109,7 +151,7 @@ export default function MessagesPage() {
             {activeChat.messages.map((m) => (
               <div
                 key={m.id}
-                className={`max-w-[80%] rounded-2xl p-3.5 text-sm ${
+                className={`max-w-[80%] rounded-2xl p-3.5 text-sm shadow-xs transition-all ${
                   m.sender === "me"
                     ? "ml-auto bg-orange-500 text-white"
                     : "border border-orange-100 bg-[#FFFBF7] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
@@ -127,6 +169,14 @@ export default function MessagesPage() {
                 <div>{m.text}</div>
               </div>
             ))}
+
+            {typingChatId === activeChat.id && (
+              <div className="inline-flex items-center gap-1.5 rounded-2xl border border-orange-100 bg-[#FFFBF7] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:0ms]" />
+                <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:150ms]" />
+                <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:300ms]" />
+              </div>
+            )}
           </div>
 
           <form
