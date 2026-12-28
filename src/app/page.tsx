@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { NeuronBackground } from "@/components/NeuronBackground";
 import { ProgramRoadmap } from "@/components/ProgramRoadmap";
 import { RobotIcon } from "@/components/RobotIcon";
@@ -60,12 +61,12 @@ export default function Home() {
                   </>
                 )}
               </button>
-              <a
-                href="#programs"
+              <Link
+                href="/app"
                 className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"
               >
-                Пробный урок
-              </a>
+                Войти в платформу
+              </Link>
             </div>
           </div>
         </header>
