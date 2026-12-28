@@ -7,7 +7,7 @@ import { RobotIcon } from "./RobotIcon";
 import type { UserRole } from "@/lib/platform-data";
 
 const NAV_ITEMS = [
-  { href: "/app", label: "Дашборд", roles: ["student", "teacher", "parent"] },
+  { href: "/app", label: "Дашборд", roles: ["student"] },
   { href: "/app/calls", label: "Видеозвонки", roles: ["student", "teacher"] },
   { href: "/app/messages", label: "Мессенджер", roles: ["student", "teacher", "parent"] },
   { href: "/app/lessons", label: "Уроки и конспекты", roles: ["student", "teacher"] },
@@ -15,8 +15,8 @@ const NAV_ITEMS = [
   { href: "/app/games", label: "Игры и XP", roles: ["student"] },
   { href: "/app/shop", label: "Магазин", roles: ["student"] },
   { href: "/app/league", label: "Лига и портфолио", roles: ["student"] },
-  { href: "/app/teacher", label: "Преподаватель", roles: ["teacher"] },
-  { href: "/app/parent", label: "Родитель", roles: ["parent"] },
+  { href: "/app/teacher", label: "Дашборд", roles: ["teacher"] },
+  { href: "/app/parent", label: "Дашборд", roles: ["parent"] },
 ];
 
 export function PlatformShell({ children }: { children: React.ReactNode }) {
