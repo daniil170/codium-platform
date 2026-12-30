@@ -93,7 +93,7 @@ export function generateSecurePassword(length = 12): string {
   const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const lower = "abcdefghijkmnopqrstuvwxyz";
   const digits = "23456789";
-  const symbols = "!@#$_-";
+  const symbols = "!@#_-";
   const all = upper + lower + digits + symbols;
   const pick = (chars: string) => chars[crypto.randomInt(chars.length)];
 
