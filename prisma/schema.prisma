@@ -37,6 +37,7 @@ model User {
   messages     ChatMessage[]
   activities   ActivityLog[]
   attendances  Attendance[]
+  savedPrompts SavedPrompt[]
 }
 
 model Group {
@@ -208,4 +209,17 @@ model TrialLead {
   plan       String   @default("extended") // "basic" | "extended"
   status     String   @default("new") // "new" | "contacted" | "enrolled"
   createdAt  DateTime @default(now())
+}
+
+model SavedPrompt {
+  id        String   @id @default(cuid())
+  title     String
+  roleBlock String
+  taskBlock String
+  styleBlock String
+  formatBlock String
+  createdAt DateTime @default(now())
+
+  studentId String
+  student   User   @relation(fields: [studentId], references: [id])
 }
