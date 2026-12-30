@@ -41,9 +41,15 @@ const NAV_ITEMS: Array<{
   },
 ];
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  student: "Ученик",
+  teacher: "Преподаватель",
+  parent: "Родитель",
+};
+
 export function PlatformShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, logout, switchDemoRole } = useUser();
+  const { user, logout } = useUser();
   const [dark, setDark] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -117,34 +123,13 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                 </div>
               )}
 
-              {/* Quick Demo Role Switcher */}
-              <div className="hidden rounded-xl border border-orange-200 bg-white p-1 sm:flex dark:border-zinc-800 dark:bg-zinc-900">
-                {(
-                  [
-                    { id: "student", label: "Ученик" },
-                    { id: "teacher", label: "Преподаватель" },
-                    { id: "parent", label: "Родитель" },
-                  ] as const
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => switchDemoRole(r.id)}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                      role === r.id
-                        ? "bg-orange-500 text-white"
-                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-
               {/* User profile & logout */}
               {user && (
-                <div className="hidden items-center gap-2 rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold md:flex dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="hidden items-center gap-2 rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold sm:flex dark:border-zinc-800 dark:bg-zinc-900">
                   <span className="max-w-[120px] truncate">{user.name}</span>
+                  <span className="rounded-md bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:text-orange-400">
+                    {ROLE_LABELS[role]}
+                  </span>
                   <button
                     type="button"
                     onClick={logout}
@@ -200,7 +185,10 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
             <div className="border-t border-orange-100 bg-white px-4 py-3 lg:hidden dark:border-zinc-800 dark:bg-zinc-900">
               {user && (
                 <div className="mb-3 flex items-center justify-between rounded-xl bg-orange-50/70 px-3 py-2 text-xs font-semibold dark:bg-zinc-800">
-                  <span>{user.name}</span>
+                  <span>
+                    {user.name}{" "}
+                    <span className="text-orange-500">· {ROLE_LABELS[role]}</span>
+                  </span>
                   <button
                     type="button"
                     onClick={logout}
@@ -210,28 +198,6 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </div>
               )}
-              <div className="mb-3 flex gap-1.5 sm:hidden">
-                {(
-                  [
-                    { id: "student", label: "Ученик" },
-                    { id: "teacher", label: "Преподаватель" },
-                    { id: "parent", label: "Родитель" },
-                  ] as const
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => switchDemoRole(r.id)}
-                    className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold ${
-                      role === r.id
-                        ? "bg-orange-500 text-white"
-                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
               <nav className="grid grid-cols-2 gap-2">
                 {visibleNav.map((item) => {
                   const active = pathname === item.href;
