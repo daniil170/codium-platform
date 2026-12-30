@@ -1,13 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LiveKitRoom, VideoConference } from "@livekit/components-react";
+import "@livekit/components-styles";
+import PusherClient from "pusher-js";
 import { useUser } from "@/components/UserProvider";
-
-const PARTICIPANTS = [
-  { id: "p1", name: "Даниил Ивакин", role: "Преподаватель", speaking: true },
-  { id: "p2", name: "София Р.", role: "Ученик", speaking: false },
-  { id: "p3", name: "Максим В.", role: "Ученик", speaking: false },
-];
 
 interface CallRoomData {
   id: string;
@@ -22,6 +19,7 @@ interface RecordingLesson {
   id: string;
   number: number;
   title: string;
+  recordingUrl?: string | null;
 }
 
 export default function CallsPage() {
@@ -32,16 +30,20 @@ export default function CallsPage() {
 
   const [room, setRoom] = useState<CallRoomData | null>(null);
   const [recordings, setRecordings] = useState<RecordingLesson[]>([]);
-  const [simSpeaking, setSimSpeaking] = useState(false);
-  const [simHand, setSimHand] = useState(false);
 
+  // LiveKit state
+  const [livekitToken, setLivekitToken] = useState<string | null>(null);
+  const [livekitUrl, setLivekitUrl] = useState<string | null>(null);
+  const [livekitNotice, setLivekitNotice] = useState<string | null>(null);
+
+  // Local fallback camera / emulator state
   const [inCall, setInCall] = useState(false);
   const [virtualCam, setVirtualCam] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [handRaised, setHandRaised] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
   const [msgInput, setMsgInput] = useState("");
   const [zoomInput, setZoomInput] = useState("");
   const [zoomSaved, setZoomSaved] = useState(false);
@@ -53,8 +55,6 @@ export default function CallsPage() {
     setRoom(data.room ?? null);
     if (data.room?.zoomUrl) setZoomInput(data.room.zoomUrl);
     setRecordings(data.recordings ?? []);
-    setSimSpeaking(Boolean(data.simSpeaking));
-    setSimHand(Boolean(data.simHand));
   }, []);
 
   useEffect(() => {
@@ -67,25 +67,35 @@ export default function CallsPage() {
           setRoom(data.room ?? null);
           setZoomInput((prev) => prev || data.room?.zoomUrl || "");
           setRecordings(data.recordings ?? []);
-          setSimSpeaking(Boolean(data.simSpeaking));
-          setSimHand(Boolean(data.simHand));
         })
         .catch(() => {});
     };
     sync();
+
     const es = new EventSource("/api/realtime");
     es.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data);
         if (parsed.channel === "calls") sync();
       } catch {
-        // ignore heartbeat/invalid payload
+        // ignore heartbeat
       }
     };
-    const timer = setInterval(sync, 15000);
+
+    let pusher: PusherClient | null = null;
+    const pKey = process.env.NEXT_PUBLIC_PUSHER_KEY;
+    const pCluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
+    if (pKey && pCluster) {
+      pusher = new PusherClient(pKey, { cluster: pCluster });
+      const channel = pusher.subscribe("codium-realtime");
+      channel.bind("calls", () => sync());
+    }
+
+    const timer = setInterval(sync, 10000);
     return () => {
       active = false;
       es.close();
+      pusher?.disconnect();
       clearInterval(timer);
     };
   }, []);
@@ -121,7 +131,6 @@ export default function CallsPage() {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 640, 360);
 
-      // Animated pulse circle
       const r = 48 + Math.sin(frame * 0.12) * 6;
       ctx.beginPath();
       ctx.arc(320, 165, r, 0, Math.PI * 2);
@@ -165,6 +174,29 @@ export default function CallsPage() {
 
   const joinCall = async () => {
     setCamError(null);
+    setLivekitNotice(null);
+
+    // 1. Try real LiveKit multi-user room first
+    try {
+      const res = await fetch("/api/calls/token", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.configured && data.token && data.url) {
+          stopStream();
+          setLivekitToken(data.token);
+          setLivekitUrl(data.url);
+          setInCall(true);
+          return;
+        }
+        if (data.message) {
+          setLivekitNotice(data.message);
+        }
+      }
+    } catch {
+      // fall through to local device preview
+    }
+
+    // 2. Fallback to local WebRTC device preview when LiveKit keys are not yet configured
     setInCall(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -179,7 +211,7 @@ export default function CallsPage() {
       }
     } catch {
       setCamError(
-        "Физическая камера недоступна — можно включить виртуальный эмулятор камеры."
+        "Физическая камера недоступна — можно включить виртуальный эмулятор камеры или войти по ссылке Zoom/Meet."
       );
       setCamOn(false);
     }
@@ -187,6 +219,8 @@ export default function CallsPage() {
 
   const leaveCall = () => {
     stopStream();
+    setLivekitToken(null);
+    setLivekitUrl(null);
     setInCall(false);
     setHandRaised(false);
   };
@@ -242,21 +276,23 @@ export default function CallsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Видеозвонки (встроенный Zoom)
+            Видеозвонки (LiveKit / Zoom)
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {room?.title ?? "Живые уроки с группой и преподавателем внутри платформы."}
+            {room?.title ?? "Живые групповые занятия с преподавателем."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={startVirtualCamera}
-            className="cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
-          >
-            {virtualCam ? "Эмулятор камеры активен" : "Эмулятор камеры (Локально)"}
-          </button>
+          {!livekitToken && (
+            <button
+              type="button"
+              onClick={startVirtualCamera}
+              className="cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+            >
+              {virtualCam ? "Эмулятор камеры активен" : "Эмулятор камеры (Локально)"}
+            </button>
+          )}
 
           {room?.zoomUrl && (
             <a
@@ -265,7 +301,7 @@ export default function CallsPage() {
               rel="noreferrer"
               className="rounded-xl border border-orange-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
             >
-              Открыть Zoom-резерв
+              Открыть Zoom / Meet
             </a>
           )}
           {!inCall ? (
@@ -277,12 +313,22 @@ export default function CallsPage() {
               Подключиться к уроку
             </button>
           ) : (
-            <span className="rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              В эфире · Урок {room?.lessonNumber ?? 2}
-            </span>
+            <button
+              type="button"
+              onClick={leaveCall}
+              className="cursor-pointer rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700"
+            >
+              Завершить звонок
+            </button>
           )}
         </div>
       </div>
+
+      {livekitNotice && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-medium text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">
+          {livekitNotice}
+        </div>
+      )}
 
       {camError && (
         <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs font-medium text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
@@ -296,7 +342,7 @@ export default function CallsPage() {
           className="flex flex-wrap items-center gap-2 rounded-2xl border border-orange-100 bg-white p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
         >
           <span className="font-bold text-orange-500">
-            Ссылка Zoom / Meet для урока:
+            Резервная ссылка Zoom / Meet:
           </span>
           <input
             type="url"
@@ -314,221 +360,193 @@ export default function CallsPage() {
         </form>
       )}
 
-      {/* Video Room */}
-      <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950 text-white shadow-lg">
-        <div className="grid gap-4 p-4 lg:grid-cols-12">
-          <div
-            className={`grid gap-3 sm:grid-cols-2 ${
-              chatOpen ? "lg:col-span-8" : "lg:col-span-12"
-            }`}
-          >
-            {/* My Video Tile */}
-            <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
-              {inCall && camOn ? (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/20 text-lg font-bold text-orange-400">
-                  ВЫ
-                </div>
-              )}
-              <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
-                <span>{user?.name ?? "Вы"} (Вы)</span>
-                {virtualCam && <span className="text-indigo-300">· Эмулятор</span>}
-                {!micOn && <span className="text-red-400">· Без звука</span>}
-                {handRaised && (
-                  <span className="text-orange-400">· Рука поднята</span>
+      {/* Real LiveKit Multi-User Video Room when configured */}
+      {livekitToken && livekitUrl ? (
+        <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950 shadow-lg">
+          <div className="h-[580px]" data-lk-theme="default">
+            <LiveKitRoom
+              serverUrl={livekitUrl}
+              token={livekitToken}
+              connect={true}
+              video={true}
+              audio={true}
+              onDisconnected={leaveCall}
+              className="h-full"
+            >
+              <VideoConference />
+            </LiveKitRoom>
+          </div>
+        </div>
+      ) : (
+        /* Local Preview + Persistent Lesson Chat */
+        <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950 text-white shadow-lg">
+          <div className="grid gap-4 p-4 lg:grid-cols-12">
+            <div className={chatOpen ? "lg:col-span-8" : "lg:col-span-12"}>
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
+                {inCall && camOn ? (
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="space-y-2 p-6 text-center">
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/20 text-lg font-bold text-orange-400">
+                      {(user?.name ?? "ВЫ").slice(0, 2).toUpperCase()}
+                    </div>
+                    <div className="text-sm font-semibold text-zinc-300">
+                      Нажмите «Подключиться к уроку» для запуска комнаты
+                    </div>
+                    <div className="text-xs text-zinc-500">
+                      Реальные участники появятся автоматически после подключения LIVEKIT_* ключей.
+                    </div>
+                  </div>
                 )}
+                <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
+                  <span>{user?.name ?? "Вы"} (Вы)</span>
+                  {virtualCam && (
+                    <span className="text-indigo-300">· Эмулятор</span>
+                  )}
+                  {!micOn && <span className="text-red-400">· Без звука</span>}
+                  {handRaised && (
+                    <span className="text-orange-400">· Рука поднята</span>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Other Participants */}
-            {PARTICIPANTS.map((p) => {
-              const isSpeakingNow =
-                (p.speaking && inCall) || (simSpeaking && p.id === "p2");
-              const isHandUp = simHand && p.id === "p2";
-              return (
-                <div
-                  key={p.id}
-                  className={`relative flex aspect-video items-center justify-center rounded-2xl border bg-zinc-900 transition ${
-                    isSpeakingNow
-                      ? "border-orange-500 ring-2 ring-orange-500/30"
-                      : "border-zinc-800"
-                  }`}
-                >
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 text-lg font-bold text-indigo-300">
-                    {p.name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
-                    <span>
-                      {p.name} · <span className="text-zinc-400">{p.role}</span>
-                    </span>
-                    {isSpeakingNow && (
-                      <span className="text-emerald-400">· Говорит</span>
-                    )}
-                    {isHandUp && (
-                      <span className="text-orange-400">· Рука поднята</span>
-                    )}
-                  </div>
+            {/* In-Call Chat */}
+            {chatOpen && (
+              <div className="flex h-[360px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-4 lg:col-span-4 lg:h-auto">
+                <div className="border-b border-zinc-800 pb-2 text-sm font-bold">
+                  Чат урока
                 </div>
-              );
-            })}
+                <div className="my-3 flex-1 space-y-2.5 overflow-y-auto text-xs">
+                  {(room?.messages ?? []).length === 0 && (
+                    <div className="text-zinc-500">
+                      Сообщений в чате урока пока нет.
+                    </div>
+                  )}
+                  {(room?.messages ?? []).map((m) => (
+                    <div key={m.id} className="rounded-xl bg-zinc-800/80 p-2.5">
+                      <span className="font-semibold text-orange-400">
+                        {m.authorName}:{" "}
+                      </span>
+                      <span className="text-zinc-200">{m.text}</span>
+                    </div>
+                  ))}
+                </div>
+                <form onSubmit={sendCallMsg} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={msgInput}
+                    onChange={(e) => setMsgInput(e.target.value)}
+                    placeholder="Написать в чат..."
+                    className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
+                  />
+                  <button
+                    type="submit"
+                    className="cursor-pointer rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    Ок
+                  </button>
+                </form>
+              </div>
+            )}
           </div>
 
-          {/* In-Call Chat */}
-          {chatOpen && (
-            <div className="flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-4 lg:col-span-4">
-              <div className="border-b border-zinc-800 pb-2 text-sm font-bold">
-                Чат урока
-              </div>
-              <div className="my-3 flex-1 space-y-2.5 overflow-y-auto text-xs">
-                {(room?.messages ?? []).map((m) => (
-                  <div key={m.id} className="rounded-xl bg-zinc-800/80 p-2.5">
-                    <span className="font-semibold text-orange-400">
-                      {m.authorName}:{" "}
-                    </span>
-                    <span className="text-zinc-200">{m.text}</span>
-                  </div>
-                ))}
-              </div>
-              <form onSubmit={sendCallMsg} className="flex gap-2">
-                <input
-                  type="text"
-                  value={msgInput}
-                  onChange={(e) => setMsgInput(e.target.value)}
-                  placeholder="Написать в чат..."
-                  className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
-                />
-                <button
-                  type="submit"
-                  className="cursor-pointer rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white"
-                >
-                  Ок
-                </button>
-              </form>
-            </div>
-          )}
-        </div>
-
-        {/* Controls Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-3 border-t border-zinc-800 bg-zinc-900/95 px-4 py-4">
-          <button
-            type="button"
-            onClick={toggleMic}
-            title={micOn ? "Выключить микрофон" : "Включить микрофон"}
-            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              micOn
-                ? "bg-zinc-800 text-white hover:bg-zinc-700"
-                : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-              <line x1="12" x2="12" y1="19" y2="22" />
-              {!micOn && <line x1="3" y1="3" x2="21" y2="21" className="text-red-400" />}
-            </svg>
-            <span className="hidden sm:inline">{micOn ? "Микрофон" : "Без звука"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleCam}
-            title={camOn ? "Выключить камеру" : "Включить камеру"}
-            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              camOn
-                ? "bg-zinc-800 text-white hover:bg-zinc-700"
-                : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m22 8-6 4 6 4V8Z" />
-              <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
-              {!camOn && <line x1="2" y1="2" x2="22" y2="22" className="text-red-400" />}
-            </svg>
-            <span className="hidden sm:inline">{camOn ? "Камера" : "Камера выкл"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHandRaised((h) => !h)}
-            title="Поднять руку"
-            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              handRaised
-                ? "bg-orange-500 text-white shadow-md shadow-orange-500/25"
-                : "bg-zinc-800 text-white hover:bg-zinc-700"
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v0" />
-              <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
-              <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
-              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
-            </svg>
-            <span className="hidden sm:inline">{handRaised ? "Рука поднята" : "Рука"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChatOpen((c) => !c)}
-            title="Чат урока"
-            className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              chatOpen
-                ? "bg-indigo-500 text-white"
-                : "bg-zinc-800 text-white hover:bg-zinc-700"
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            <span className="hidden sm:inline">Чат</span>
-          </button>
-
-          {inCall && (
+          {/* Controls Bar */}
+          <div className="flex flex-wrap items-center justify-center gap-3 border-t border-zinc-800 bg-zinc-900/95 px-4 py-4">
             <button
               type="button"
-              onClick={leaveCall}
-              title="Выйти из звонка"
-              className="flex cursor-pointer items-center gap-2 rounded-2xl bg-red-600 px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-red-600/20 transition-all hover:bg-red-700 active:scale-95"
+              onClick={toggleMic}
+              className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
+                micOn
+                  ? "bg-zinc-800 text-white hover:bg-zinc-700"
+                  : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
+              }`}
             >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
-                <line x1="22" y1="2" x2="2" y2="22" />
-              </svg>
-              <span>Выйти</span>
+              <span>{micOn ? "Микрофон" : "Без звука"}</span>
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={toggleCam}
+              className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
+                camOn
+                  ? "bg-zinc-800 text-white hover:bg-zinc-700"
+                  : "bg-red-500/20 text-red-400 ring-1 ring-red-500/40"
+              }`}
+            >
+              <span>{camOn ? "Камера" : "Камера выкл"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHandRaised((h) => !h)}
+              className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
+                handRaised
+                  ? "bg-orange-500 text-white shadow-md shadow-orange-500/25"
+                  : "bg-zinc-800 text-white hover:bg-zinc-700"
+              }`}
+            >
+              <span>{handRaised ? "Рука поднята" : "Рука"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setChatOpen((c) => !c)}
+              className={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
+                chatOpen
+                  ? "bg-indigo-500 text-white"
+                  : "bg-zinc-800 text-white hover:bg-zinc-700"
+              }`}
+            >
+              <span>Чат</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Past Recordings */}
       <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="font-bold">Записи прошедших уроков</h2>
-        <div className="mt-3 space-y-2.5">
-          {recordings.map((rec) => (
-            <div
-              key={rec.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              <div>
-                <div className="text-sm font-bold">
-                  Урок {rec.number}: {rec.title}
+        {recordings.length === 0 ? (
+          <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+            Записи появятся после проведения первых уроков.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {recordings.map((rec) => (
+              <div
+                key={rec.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div>
+                  <div className="text-sm font-bold">
+                    Урок {rec.number}: {rec.title}
+                  </div>
                 </div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Длительность: 45 мин · Группа Пилот-1
-                </div>
+                {rec.recordingUrl ? (
+                  <a
+                    href={rec.recordingUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400"
+                  >
+                    Открыть запись
+                  </a>
+                ) : (
+                  <span className="rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-500 dark:bg-zinc-800">
+                    Запись готовится
+                  </span>
+                )}
               </div>
-              <span className="rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400">
-                Запись доступна
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
