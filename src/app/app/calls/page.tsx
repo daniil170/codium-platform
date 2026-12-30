@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "@/components/UserProvider";
 
 const PARTICIPANTS = [
   { id: "p1", name: "Даниил Ивакин", role: "Преподаватель", speaking: true },
@@ -8,29 +9,145 @@ const PARTICIPANTS = [
   { id: "p3", name: "Максим В.", role: "Ученик", speaking: false },
 ];
 
+interface CallRoomData {
+  id: string;
+  title: string;
+  lessonNumber: number;
+  scheduledTime: string;
+  zoomUrl: string | null;
+  messages: Array<{ id: string; authorName: string; text: string }>;
+}
+
+interface RecordingLesson {
+  id: string;
+  number: number;
+  title: string;
+}
+
 export default function CallsPage() {
+  const { user } = useUser();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const canvasTimerRef = useRef<number | null>(null);
+
+  const [room, setRoom] = useState<CallRoomData | null>(null);
+  const [recordings, setRecordings] = useState<RecordingLesson[]>([]);
+  const [simSpeaking, setSimSpeaking] = useState(false);
+  const [simHand, setSimHand] = useState(false);
 
   const [inCall, setInCall] = useState(false);
+  const [virtualCam, setVirtualCam] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [handRaised, setHandRaised] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [callMessages, setCallMessages] = useState([
-    { author: "Даниил Ивакин", text: "Всем привет! Открывайте песочницу." },
-  ]);
   const [msgInput, setMsgInput] = useState("");
 
+  const loadCallData = useCallback(async () => {
+    const res = await fetch("/api/calls", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setRoom(data.room ?? null);
+    setRecordings(data.recordings ?? []);
+    setSimSpeaking(Boolean(data.simSpeaking));
+    setSimHand(Boolean(data.simHand));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      fetch("/api/calls", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data) return;
+          setRoom(data.room ?? null);
+          setRecordings(data.recordings ?? []);
+          setSimSpeaking(Boolean(data.simSpeaking));
+          setSimHand(Boolean(data.simHand));
+        })
+        .catch(() => {});
+    };
+    sync();
+    const timer = setInterval(sync, 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   const stopStream = () => {
+    if (canvasTimerRef.current !== null) {
+      window.clearInterval(canvasTimerRef.current);
+      canvasTimerRef.current = null;
+    }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    setVirtualCam(false);
   };
 
   useEffect(() => {
     return () => stopStream();
   }, []);
+
+  const startVirtualCamera = () => {
+    stopStream();
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 360;
+    const ctx = canvas.getContext("2d");
+    let frame = 0;
+
+    const draw = () => {
+      if (!ctx) return;
+      frame += 1;
+      const grad = ctx.createLinearGradient(0, 0, 640, 360);
+      grad.addColorStop(0, "#18181b");
+      grad.addColorStop(1, "#312e81");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 640, 360);
+
+      // Animated pulse circle
+      const r = 48 + Math.sin(frame * 0.12) * 6;
+      ctx.beginPath();
+      ctx.arc(320, 165, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(249, 115, 22, 0.28)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(320, 165, 34, 0, Math.PI * 2);
+      ctx.fillStyle = "#f97316";
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CODIUM CAM", 320, 173);
+
+      ctx.fillStyle = "#fdba74";
+      ctx.font = "14px monospace";
+      ctx.fillText(
+        `Эмулятор камеры · ${new Date().toLocaleTimeString("ru-RU")}`,
+        320,
+        248
+      );
+    };
+
+    draw();
+    canvasTimerRef.current = window.setInterval(draw, 100);
+    const stream = canvas.captureStream(15);
+    streamRef.current = stream;
+    setVirtualCam(true);
+    setCamOn(true);
+    setInCall(true);
+    setCamError(null);
+
+    requestAnimationFrame(() => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    });
+  };
 
   const joinCall = async () => {
     setCamError(null);
@@ -41,11 +158,15 @@ export default function CallsPage() {
         audio: true,
       });
       streamRef.current = stream;
+      setVirtualCam(false);
+      setCamOn(true);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
     } catch {
-      setCamError("Камера или микрофон недоступны — включён режим наблюдателя.");
+      setCamError(
+        "Физическая камера недоступна — можно включить виртуальный эмулятор камеры."
+      );
       setCamOn(false);
     }
   };
@@ -72,14 +193,19 @@ export default function CallsPage() {
     });
   };
 
-  const sendCallMsg = (e: React.FormEvent) => {
+  const sendCallMsg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!msgInput.trim()) return;
-    setCallMessages((prev) => [
-      ...prev,
-      { author: "Вы", text: msgInput.trim() },
-    ]);
+    if (!msgInput.trim() || !room) return;
+    const text = msgInput.trim();
     setMsgInput("");
+    const res = await fetch("/api/calls", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roomId: room.id, text }),
+    });
+    if (res.ok) {
+      await loadCallData();
+    }
   };
 
   return (
@@ -90,23 +216,43 @@ export default function CallsPage() {
             Видеозвонки (встроенный Zoom)
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Живые уроки с группой и преподавателем прямо внутри платформы.
+            {room?.title ?? "Живые уроки с группой и преподавателем внутри платформы."}
           </p>
         </div>
 
-        {!inCall ? (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={joinCall}
-            className="cursor-pointer rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"
+            onClick={startVirtualCamera}
+            className="cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
           >
-            Подключиться к уроку
+            {virtualCam ? "Эмулятор камеры активен" : "Эмулятор камеры (Локально)"}
           </button>
-        ) : (
-          <span className="rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-            В эфире · Урок 2
-          </span>
-        )}
+
+          {room?.zoomUrl && (
+            <a
+              href={room.zoomUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-orange-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              Открыть Zoom-резерв
+            </a>
+          )}
+          {!inCall ? (
+            <button
+              type="button"
+              onClick={joinCall}
+              className="cursor-pointer rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"
+            >
+              Подключиться к уроку
+            </button>
+          ) : (
+            <span className="rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              В эфире · Урок {room?.lessonNumber ?? 2}
+            </span>
+          )}
+        </div>
       </div>
 
       {camError && (
@@ -139,30 +285,46 @@ export default function CallsPage() {
                 </div>
               )}
               <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
-                <span>Артём К. (Вы)</span>
+                <span>{user?.name ?? "Вы"} (Вы)</span>
+                {virtualCam && <span className="text-indigo-300">· Эмулятор</span>}
                 {!micOn && <span className="text-red-400">· Без звука</span>}
-                {handRaised && <span className="text-orange-400">· Рука поднята</span>}
+                {handRaised && (
+                  <span className="text-orange-400">· Рука поднята</span>
+                )}
               </div>
             </div>
 
             {/* Other Participants */}
-            {PARTICIPANTS.map((p) => (
-              <div
-                key={p.id}
-                className={`relative flex aspect-video items-center justify-center rounded-2xl border bg-zinc-900 ${
-                  p.speaking && inCall
-                    ? "border-orange-500"
-                    : "border-zinc-800"
-                }`}
-              >
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 text-lg font-bold text-indigo-300">
-                  {p.name.slice(0, 2).toUpperCase()}
+            {PARTICIPANTS.map((p) => {
+              const isSpeakingNow =
+                (p.speaking && inCall) || (simSpeaking && p.id === "p2");
+              const isHandUp = simHand && p.id === "p2";
+              return (
+                <div
+                  key={p.id}
+                  className={`relative flex aspect-video items-center justify-center rounded-2xl border bg-zinc-900 transition ${
+                    isSpeakingNow
+                      ? "border-orange-500 ring-2 ring-orange-500/30"
+                      : "border-zinc-800"
+                  }`}
+                >
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 text-lg font-bold text-indigo-300">
+                    {p.name.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
+                    <span>
+                      {p.name} · <span className="text-zinc-400">{p.role}</span>
+                    </span>
+                    {isSpeakingNow && (
+                      <span className="text-emerald-400">· Говорит</span>
+                    )}
+                    {isHandUp && (
+                      <span className="text-orange-400">· Рука поднята</span>
+                    )}
+                  </div>
                 </div>
-                <div className="absolute bottom-3 left-3 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium backdrop-blur">
-                  {p.name} · <span className="text-zinc-400">{p.role}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* In-Call Chat */}
@@ -172,10 +334,10 @@ export default function CallsPage() {
                 Чат урока
               </div>
               <div className="my-3 flex-1 space-y-2.5 overflow-y-auto text-xs">
-                {callMessages.map((m, i) => (
-                  <div key={i} className="rounded-xl bg-zinc-800/80 p-2.5">
+                {(room?.messages ?? []).map((m) => (
+                  <div key={m.id} className="rounded-xl bg-zinc-800/80 p-2.5">
                     <span className="font-semibold text-orange-400">
-                      {m.author}:{" "}
+                      {m.authorName}:{" "}
                     </span>
                     <span className="text-zinc-200">{m.text}</span>
                   </div>
@@ -294,18 +456,25 @@ export default function CallsPage() {
       {/* Past Recordings */}
       <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="font-bold">Записи прошедших уроков</h2>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950">
-          <div>
-            <div className="text-sm font-bold">
-              Урок 1: Как работают нейросети и что такое промпт
+        <div className="mt-3 space-y-2.5">
+          {recordings.map((rec) => (
+            <div
+              key={rec.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              <div>
+                <div className="text-sm font-bold">
+                  Урок {rec.number}: {rec.title}
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Длительность: 45 мин · Группа Пилот-1
+                </div>
+              </div>
+              <span className="rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400">
+                Запись доступна
+              </span>
             </div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Длительность: 45 мин · Группа Пилот-1
-            </div>
-          </div>
-          <span className="rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400">
-            Запись доступна
-          </span>
+          ))}
         </div>
       </div>
     </div>

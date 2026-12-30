@@ -1,74 +1,86 @@
 "use client";
 
-import { useState } from "react";
-import { INITIAL_CHATS, type ChatThread } from "@/lib/platform-data";
+import { useCallback, useEffect, useState } from "react";
+
+interface MessageItem {
+  id: string;
+  sender: "me" | "other";
+  author: string;
+  text: string;
+  time: string;
+}
+
+interface ChatThread {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  online: boolean;
+  unread: number;
+  messages: MessageItem[];
+}
 
 export default function MessagesPage() {
-  const [chats, setChats] = useState<ChatThread[]>(INITIAL_CHATS);
-  const [activeId, setActiveId] = useState<string>(INITIAL_CHATS[0].id);
+  const [chats, setChats] = useState<ChatThread[]>([]);
+  const [activeId, setActiveId] = useState<string>("");
   const [input, setInput] = useState("");
   const [typingChatId, setTypingChatId] = useState<string | null>(null);
 
+  const loadThreads = useCallback(async () => {
+    const res = await fetch("/api/messages", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const list: ChatThread[] = data.threads ?? [];
+    setChats(list);
+    setActiveId((prev) => prev || list[0]?.id || "");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      fetch("/api/messages", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data) return;
+          const list: ChatThread[] = data.threads ?? [];
+          setChats(list);
+          setActiveId((prev) => prev || list[0]?.id || "");
+        })
+        .catch(() => {});
+    };
+    sync();
+    const timer = setInterval(sync, 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   const activeChat = chats.find((c) => c.id === activeId) ?? chats[0];
 
-  const sendMessage = (e: React.FormEvent) => {
+  const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || !activeChat) return;
     const text = input.trim();
     const targetChatId = activeChat.id;
+    const isBot = activeChat.slug === "codibot";
     setInput("");
 
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === targetChatId
-          ? {
-              ...chat,
-              unread: 0,
-              messages: [
-                ...chat.messages,
-                {
-                  id: `m-${Date.now()}`,
-                  sender: "me" as const,
-                  author: "Вы",
-                  text,
-                  time: "Сейчас",
-                },
-              ],
-            }
-          : chat
-      )
-    );
-
-    if (targetChatId === "codibot" || targetChatId === "teacher") {
+    if (isBot) {
       setTypingChatId(targetChatId);
-      setTimeout(() => {
-        setTypingChatId(null);
-        setChats((prev) =>
-          prev.map((chat) =>
-            chat.id === targetChatId
-              ? {
-                  ...chat,
-                  messages: [
-                    ...chat.messages,
-                    {
-                      id: `m-${Date.now() + 1}`,
-                      sender: "other" as const,
-                      author:
-                        targetChatId === "codibot"
-                          ? "Коди-бот"
-                          : "Даниил Ивакин",
-                      text:
-                        targetChatId === "codibot"
-                          ? "Отличная мысль! Попробуй сформулировать это в 4 блоках: Роль, Задача, Стиль, Формат."
-                          : "Принял! Посмотрю на уроке или чуть позже в проверке.",
-                      time: "Сейчас",
-                    },
-                  ],
-                }
-              : chat
-          )
-        );
-      }, 1200);
+    }
+
+    try {
+      const res = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threadId: targetChatId, text }),
+      });
+      if (res.ok) {
+        await loadThreads();
+      }
+    } finally {
+      setTypingChatId(null);
     }
   };
 
@@ -79,7 +91,7 @@ export default function MessagesPage() {
           Мессенджер платформы
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Общение с группой, преподавателем и Коди-ботом без сторонних приложений.
+          Общение с группой, преподавателем и Коди-ботом с сохранением истории.
         </p>
       </div>
 
@@ -88,7 +100,7 @@ export default function MessagesPage() {
         <div className="border-b border-orange-100 p-3 lg:col-span-4 lg:border-r lg:border-b-0 dark:border-zinc-800">
           <div className="space-y-1.5">
             {chats.map((chat) => {
-              const isActive = chat.id === activeChat.id;
+              const isActive = chat.id === activeChat?.id;
               return (
                 <button
                   key={chat.id}
@@ -112,11 +124,6 @@ export default function MessagesPage() {
                       {chat.role}
                     </div>
                   </div>
-                  {chat.unread > 0 && !isActive && (
-                    <span className="ml-2 rounded-full bg-orange-500 px-2 py-0.5 text-[11px] font-bold text-white">
-                      {chat.unread}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -127,9 +134,11 @@ export default function MessagesPage() {
         <div className="flex h-[460px] flex-col lg:col-span-8">
           <div className="flex items-center justify-between border-b border-orange-100 px-5 py-3.5 dark:border-zinc-800">
             <div>
-              <div className="text-sm font-bold">{activeChat.name}</div>
+              <div className="text-sm font-bold">
+                {activeChat?.name ?? "Загрузка..."}
+              </div>
               <div className="text-xs text-emerald-600 dark:text-emerald-400">
-                {typingChatId === activeChat.id ? (
+                {typingChatId === activeChat?.id ? (
                   <span className="inline-flex items-center gap-1.5 font-medium text-orange-500">
                     <span>печатает</span>
                     <span className="inline-flex gap-0.5">
@@ -138,7 +147,7 @@ export default function MessagesPage() {
                       <span className="h-1 w-1 animate-bounce rounded-full bg-orange-500 [animation-delay:300ms]" />
                     </span>
                   </span>
-                ) : activeChat.online ? (
+                ) : activeChat?.online ? (
                   "В сети"
                 ) : (
                   "Не в сети"
@@ -148,7 +157,7 @@ export default function MessagesPage() {
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-5">
-            {activeChat.messages.map((m) => (
+            {activeChat?.messages.map((m) => (
               <div
                 key={m.id}
                 className={`max-w-[80%] rounded-2xl p-3.5 text-sm shadow-xs transition-all ${
@@ -159,9 +168,7 @@ export default function MessagesPage() {
               >
                 <div
                   className={`mb-1 text-[11px] font-semibold ${
-                    m.sender === "me"
-                      ? "text-orange-100"
-                      : "text-orange-500"
+                    m.sender === "me" ? "text-orange-100" : "text-orange-500"
                   }`}
                 >
                   {m.author} · {m.time}
@@ -170,7 +177,7 @@ export default function MessagesPage() {
               </div>
             ))}
 
-            {typingChatId === activeChat.id && (
+            {typingChatId === activeChat?.id && (
               <div className="inline-flex items-center gap-1.5 rounded-2xl border border-orange-100 bg-[#FFFBF7] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
                 <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:0ms]" />
                 <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:150ms]" />

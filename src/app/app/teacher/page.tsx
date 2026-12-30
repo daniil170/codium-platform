@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { INITIAL_HOMEWORKS, type HomeworkItem } from "@/lib/platform-data";
+import { useCallback, useEffect, useState } from "react";
 
 interface GroupItem {
   id: string;
@@ -11,47 +10,213 @@ interface GroupItem {
   inviteCode: string;
 }
 
-const STUDENT_STATS = [
-  { name: "София Р.", attendance: "100%", hwDone: "2/2", xp: 490 },
-  { name: "Максим В.", attendance: "100%", hwDone: "2/2", xp: 420 },
-  { name: "Артём К.", attendance: "100%", hwDone: "1/2", xp: 340 },
-  { name: "Милана С.", attendance: "50%", hwDone: "1/2", xp: 310 },
-];
+interface StudentStat {
+  id: string;
+  name: string;
+  attendance: string;
+  hwDone: string;
+  xp: number;
+  coins: number;
+}
+
+interface HomeworkItem {
+  id: string;
+  lessonNumber: number;
+  title: string;
+  status: string;
+  xp: number;
+  submissionText: string;
+  submissionCode: string;
+  teacherComment: string;
+  student: { id: string; name: string };
+}
+
+interface LessonOption {
+  id: string;
+  number: number;
+  title: string;
+}
+
+interface TrialLeadItem {
+  id: string;
+  parentName: string;
+  childName: string;
+  childAge: string;
+  contact: string;
+  plan: string;
+  status: string;
+}
 
 export default function TeacherPage() {
-  const [homeworks, setHomeworks] = useState<HomeworkItem[]>(INITIAL_HOMEWORKS);
-  const [groups, setGroups] = useState<GroupItem[]>([
-    {
-      id: "g1",
-      name: "Пилот-1 (3–4 класс)",
-      schedule: "Пн / Чт · 18:00",
-      studentsCount: 8,
-      inviteCode: "PILOT-101",
-    },
-  ]);
+  const [summary, setSummary] = useState({
+    avgXp: 0,
+    avgAttendance: 100,
+    avgHwRate: 0,
+  });
+  const [groups, setGroups] = useState<GroupItem[]>([]);
+  const [studentStats, setStudentStats] = useState<StudentStat[]>([]);
+  const [homeworks, setHomeworks] = useState<HomeworkItem[]>([]);
+  const [lessons, setLessons] = useState<LessonOption[]>([]);
+  const [leads, setLeads] = useState<TrialLeadItem[]>([]);
+
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupSchedule, setNewGroupSchedule] = useState("Вт / Пт · 17:00");
+  const [comments, setComments] = useState<Record<string, string>>({});
 
-  const createGroup = (e: React.FormEvent) => {
+  // Lesson & News creation state
+  const [lessonNumber, setLessonNumber] = useState("3");
+  const [lessonTitle, setLessonTitle] = useState("");
+  const [lessonDate, setLessonDate] = useState("Пн, 18:00");
+  const [lessonSummary, setLessonSummary] = useState("");
+  const [newsText, setNewsText] = useState("");
+
+  // Attendance quick mark
+  const [attLessonId, setAttLessonId] = useState("");
+  const [attStudentId, setAttStudentId] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    const res = await fetch("/api/teacher/dashboard", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setSummary(data.summary);
+    setGroups(data.groups ?? []);
+    setStudentStats(data.studentStats ?? []);
+    setHomeworks(data.homeworks ?? []);
+    setLessons(data.lessons ?? []);
+    setLeads(data.leads ?? []);
+    setAttLessonId((prev) => prev || data.lessons?.[0]?.id || "");
+    setAttStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/teacher/dashboard", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setSummary(data.summary);
+        setGroups(data.groups ?? []);
+        setStudentStats(data.studentStats ?? []);
+        setHomeworks(data.homeworks ?? []);
+        setLessons(data.lessons ?? []);
+        setLeads(data.leads ?? []);
+        setAttLessonId(data.lessons?.[0]?.id || "");
+        setAttStudentId(data.studentStats?.[0]?.id || "");
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const createGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGroupName.trim()) return;
-    setGroups((prev) => [
-      ...prev,
-      {
-        id: `g-${Date.now()}`,
+    const res = await fetch("/api/teacher/dashboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_group",
         name: newGroupName.trim(),
-        schedule: newGroupSchedule.trim() || "По расписанию",
-        studentsCount: 0,
-        inviteCode: `GRP-${Math.floor(100 + Math.random() * 900)}`,
-      },
-    ]);
-    setNewGroupName("");
+        schedule: newGroupSchedule.trim(),
+      }),
+    });
+    if (res.ok) {
+      setNewGroupName("");
+      setNotice("Новая группа создана!");
+      await loadDashboard();
+    }
   };
 
-  const approveHomework = (id: string) => {
-    setHomeworks((prev) =>
-      prev.map((hw) => (hw.id === id ? { ...hw, status: "approved" } : hw))
-    );
+  const publishNews = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newsText.trim()) return;
+    const res = await fetch("/api/teacher/dashboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create_news", text: newsText.trim() }),
+    });
+    if (res.ok) {
+      setNewsText("");
+      setNotice("Новость опубликована в ленте учеников!");
+    }
+  };
+
+  const markAttendance = async (present: boolean) => {
+    if (!attLessonId || !attStudentId) return;
+    const res = await fetch("/api/teacher/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lessonId: attLessonId,
+        studentId: attStudentId,
+        present,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setNotice(data.message || "Посещаемость обновлена!");
+      await loadDashboard();
+    }
+  };
+
+  const updateLeadStatus = async (leadId: string, status: string) => {
+    const res = await fetch("/api/leads", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId, status }),
+    });
+    if (res.ok) {
+      setNotice("Статус заявки обновлён!");
+      await loadDashboard();
+    }
+  };
+
+  const createLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lessonTitle.trim() || !lessonSummary.trim()) return;
+    const res = await fetch("/api/lessons", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        number: Number(lessonNumber) || 3,
+        title: lessonTitle.trim(),
+        date: lessonDate.trim(),
+        summary: lessonSummary.trim(),
+      }),
+    });
+    if (res.ok) {
+      setLessonTitle("");
+      setLessonSummary("");
+      setNotice("Урок и домашнее задание добавлены для всех учеников!");
+      await loadDashboard();
+    }
+  };
+
+  const reviewHomework = async (
+    id: string,
+    action: "approve" | "revision",
+    bonusXp = 0
+  ) => {
+    const res = await fetch("/api/homeworks", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homeworkId: id,
+        action,
+        teacherComment: comments[id] ?? "",
+        bonusXp,
+      }),
+    });
+    if (res.ok) {
+      setNotice(
+        action === "approve"
+          ? "Домашка принята, XP и Кодикоины начислены!"
+          : "Задание возвращено на доработку."
+      );
+      await loadDashboard();
+    }
   };
 
   return (
@@ -61,26 +226,101 @@ export default function TeacherPage() {
           Кабинет преподавателя
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Статистика учеников, создание групп и проверка домашних заданий.
+          Статистика, посещаемость, заявки с лендинга, уроки и проверка домашних заданий.
         </p>
       </div>
+
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+          {notice}
+        </div>
+      )}
 
       {/* Summary Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="text-xs font-semibold text-zinc-500">Средний XP</div>
-          <div className="mt-2 text-2xl font-extrabold">390 XP</div>
+          <div className="mt-2 text-2xl font-extrabold">{summary.avgXp} XP</div>
         </div>
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="text-xs font-semibold text-zinc-500">Посещаемость</div>
           <div className="mt-2 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            88%
+            {summary.avgAttendance}%
           </div>
         </div>
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="text-xs font-semibold text-zinc-500">Сдача домашек</div>
-          <div className="mt-2 text-2xl font-extrabold text-orange-500">75%</div>
+          <div className="mt-2 text-2xl font-extrabold text-orange-500">
+            {summary.avgHwRate}%
+          </div>
         </div>
+      </div>
+
+      {/* Attendance + News Feed Post */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h2 className="font-bold">Отметка посещаемости созвона (+50 XP)</h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <select
+              value={attLessonId}
+              onChange={(e) => setAttLessonId(e.target.value)}
+              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              {lessons.map((l) => (
+                <option key={l.id} value={l.id}>
+                  Урок {l.number}: {l.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={attStudentId}
+              onChange={(e) => setAttStudentId(e.target.value)}
+              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              {studentStats.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => markAttendance(true)}
+              className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              Был на уроке (+50 XP)
+            </button>
+            <button
+              type="button"
+              onClick={() => markAttendance(false)}
+              className="cursor-pointer rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
+            >
+              Отсутствовал
+            </button>
+          </div>
+        </div>
+
+        <form
+          onSubmit={publishNews}
+          className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <h2 className="font-bold">Опубликовать новость в ленту школы</h2>
+          <input
+            type="text"
+            value={newsText}
+            onChange={(e) => setNewsText(e.target.value)}
+            placeholder="Например: Завтра в 18:00 защита проектов!"
+            className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <button
+            type="submit"
+            className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+          >
+            Опубликовать новость
+          </button>
+        </form>
       </div>
 
       {/* Create Group + Active Groups */}
@@ -135,6 +375,82 @@ export default function TeacherPage() {
         </div>
       </div>
 
+      {/* Add New Lesson */}
+      <form
+        onSubmit={createLesson}
+        className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <h2 className="font-bold">Опубликовать новый урок и конспект</h2>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <input
+            type="number"
+            min={1}
+            value={lessonNumber}
+            onChange={(e) => setLessonNumber(e.target.value)}
+            placeholder="№"
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <input
+            type="text"
+            value={lessonTitle}
+            onChange={(e) => setLessonTitle(e.target.value)}
+            placeholder="Тема урока"
+            className="sm:col-span-2 rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <input
+            type="text"
+            value={lessonDate}
+            onChange={(e) => setLessonDate(e.target.value)}
+            placeholder="Дата (Пн, 18:00)"
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+        </div>
+        <textarea
+          value={lessonSummary}
+          onChange={(e) => setLessonSummary(e.target.value)}
+          rows={2}
+          placeholder="Краткий электронный конспект урока..."
+          className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+        />
+        <button
+          type="submit"
+          className="cursor-pointer rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-600"
+        >
+          Добавить урок и создать ДЗ ученикам
+        </button>
+      </form>
+
+      {/* Trial Leads from Landing Page */}
+      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="font-bold">Заявки на пробный урок с лендинга ({leads.length})</h2>
+        <div className="mt-4 space-y-2.5">
+          {leads.map((lead) => (
+            <div
+              key={lead.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              <div>
+                <span className="font-bold">{lead.parentName}</span> · Ребёнок:{" "}
+                {lead.childName} ({lead.childAge}) · Контакт:{" "}
+                <span className="font-mono text-orange-600 dark:text-orange-400">
+                  {lead.contact}
+                </span>{" "}
+                · Тариф: {lead.plan === "extended" ? "С Коди-ботом" : "Базовый"}
+              </div>
+              <select
+                value={lead.status}
+                onChange={(e) => updateLeadStatus(lead.id, e.target.value)}
+                className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="new">Новая</option>
+                <option value="contacted">Связались</option>
+                <option value="enrolled">Зачислен</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Student Stats Table */}
       <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="font-bold">Статистика по ученикам</h2>
@@ -144,16 +460,20 @@ export default function TeacherPage() {
               <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
                 <th className="pb-2">Ученик</th>
                 <th className="pb-2">Посещаемость</th>
-                <th className="pb-2">Домашки</th>
+                <th className="pb-2">Принято ДЗ</th>
+                <th className="pb-2">Монеты</th>
                 <th className="pb-2">Опыт</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
-              {STUDENT_STATS.map((st) => (
-                <tr key={st.name}>
+              {studentStats.map((st) => (
+                <tr key={st.id}>
                   <td className="py-3 font-semibold">{st.name}</td>
                   <td className="py-3">{st.attendance}</td>
                   <td className="py-3">{st.hwDone}</td>
+                  <td className="py-3 font-semibold text-indigo-500">
+                    {st.coins} CC
+                  </td>
                   <td className="py-3 font-bold text-orange-500">{st.xp} XP</td>
                 </tr>
               ))}
@@ -169,32 +489,71 @@ export default function TeacherPage() {
           {homeworks.map((hw) => (
             <div
               key={hw.id}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 sm:flex-row sm:items-center dark:border-zinc-800 dark:bg-zinc-950"
+              className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
             >
               <div>
-                <div className="text-xs font-semibold text-orange-500">
-                  {hw.studentName} · Урок {hw.lessonNumber}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-orange-500">
+                    {hw.student?.name ?? "Ученик"} · Урок {hw.lessonNumber}
+                  </span>
+                  <span className="rounded-full bg-zinc-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    {hw.status}
+                  </span>
                 </div>
                 <div className="mt-1 font-bold">{hw.title}</div>
                 {hw.submissionText && (
-                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                    {hw.submissionText}
+                  <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    Ответ: {hw.submissionText}
                   </p>
+                )}
+                {hw.submissionCode && (
+                  <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-900 p-2.5 font-mono text-[11px] text-orange-300">
+                    {hw.submissionCode}
+                  </pre>
                 )}
               </div>
 
               {hw.status === "approved" ? (
-                <span className="shrink-0 rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="self-start rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                   Принято (+{hw.xp} XP)
+                  {hw.teacherComment ? ` · «${hw.teacherComment}»` : ""}
                 </span>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => approveHomework(hw.id)}
-                  className="shrink-0 cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
-                >
-                  Зачесть (+{hw.xp} XP)
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={comments[hw.id] ?? ""}
+                    onChange={(e) =>
+                      setComments((prev) => ({
+                        ...prev,
+                        [hw.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="Комментарий ученику..."
+                    className="min-w-[200px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => reviewHomework(hw.id, "approve", 0)}
+                    className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                  >
+                    Зачесть (+{hw.xp} XP)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => reviewHomework(hw.id, "approve", 30)}
+                    className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Креатив (+{hw.xp + 30} XP)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => reviewHomework(hw.id, "revision")}
+                    className="cursor-pointer rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
+                  >
+                    На доработку
+                  </button>
+                </div>
               )}
             </div>
           ))}
