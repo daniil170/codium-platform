@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LearningTownCard } from "@/components/robot/LearningTownCard";
 
 interface GroupItem {
   id: string;
@@ -514,8 +513,6 @@ export default function TeacherPage() {
               </button>
             </form>
           </div>
-
-          <LearningTownCard role="teacher" />
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Link
