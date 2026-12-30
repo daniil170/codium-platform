@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { RobotIcon } from "@/components/RobotIcon";
 
-const SHOW_DEV_TEACHER_BTN =
-  process.env.NEXT_PUBLIC_ENABLE_LOCAL_EMULATORS !== "false";
+const SHOW_DEV_TEACHER_BTN = false;
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -110,18 +109,7 @@ function LoginForm() {
         </button>
       </form>
 
-      {SHOW_DEV_TEACHER_BTN && (
-        <div className="border-t border-orange-100 pt-4 dark:border-zinc-800">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => submitLogin("teacher@codium.school", "codium123")}
-            className="w-full cursor-pointer rounded-xl border border-orange-200 bg-orange-50/70 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
-          >
-            Быстрый вход преподавателя (teacher@codium.school)
-          </button>
-        </div>
-      )}
+      {SHOW_DEV_TEACHER_BTN && null}
 
       <div className="flex items-center justify-between text-xs text-zinc-500">
         <Link href="/" className="hover:text-orange-500">

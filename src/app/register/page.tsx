@@ -9,7 +9,7 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("student");
+  const [role, setRole] = useState<UserRole>("parent");
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -66,12 +66,11 @@ export default function RegisterPage() {
             <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               Кто регистрируется?
             </span>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: "student", label: "Ученик" },
                   { id: "parent", label: "Родитель" },
-                  { id: "teacher", label: "Учитель" },
+                  { id: "student", label: "Ученик (по коду группы)" },
                 ] as const
               ).map((r) => (
                 <button
@@ -120,12 +119,12 @@ export default function RegisterPage() {
 
           <label className="block">
             <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-              Пароль (от 6 символов)
+              Пароль (от 8 символов, буквы и цифры)
             </span>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -136,13 +135,14 @@ export default function RegisterPage() {
           {role === "student" && (
             <label className="block">
               <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                Код группы (необязательно, например PILOT-101)
+                Код приглашения в группу (выдаёт преподаватель)
               </span>
               <input
                 type="text"
+                required
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
-                placeholder="PILOT-101"
+                placeholder="GRP-XXXXXX"
                 className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3.5 py-2.5 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
               />
             </label>

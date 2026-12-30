@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  BCRYPT_COST,
+  generateSecureLinkCode,
+  generateSecurePassword,
+  validatePasswordStrength,
+} from "@/lib/security";
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -20,11 +26,18 @@ export async function POST(req: Request) {
   const plan = body?.plan === "basic" ? "basic" : "extended";
   const leadId = body?.leadId ? String(body.leadId) : null;
 
-  if (!name || !email) {
+  if (!name || !email || !email.includes("@")) {
     return NextResponse.json(
-      { error: "Укажите имя и email (логин) ученика" },
+      { error: "Укажите корректные имя и email (логин) ученика" },
       { status: 400 }
     );
+  }
+
+  if (rawPassword) {
+    const passErr = validatePasswordStrength(rawPassword);
+    if (passErr) {
+      return NextResponse.json({ error: passErr }, { status: 400 });
+    }
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
@@ -39,12 +52,9 @@ export async function POST(req: Request) {
     ? await prisma.group.findUnique({ where: { id: groupId } })
     : await prisma.group.findFirst();
 
-  const plainPassword =
-    rawPassword.length >= 6
-      ? rawPassword
-      : `codium-${Math.floor(1000 + Math.random() * 9000)}`;
-  const passwordHash = await bcrypt.hash(plainPassword, 10);
-  const linkCode = `CODIUM-${Math.floor(1000 + Math.random() * 9000)}`;
+  const plainPassword = rawPassword || generateSecurePassword(12);
+  const passwordHash = await bcrypt.hash(plainPassword, BCRYPT_COST);
+  const linkCode = generateSecureLinkCode();
   const today = new Date().toISOString().slice(0, 10);
 
   const student = await prisma.user.create({
@@ -123,14 +133,62 @@ export async function PATCH(req: Request) {
 
   const body = await req.json();
   const studentId = String(body?.studentId ?? "");
-  const groupId = body?.groupId ? String(body.groupId) : null;
+  const action = String(body?.action ?? "change_group");
 
   if (!studentId) {
     return NextResponse.json({ error: "Укажите studentId" }, { status: 400 });
   }
 
+  const student = await prisma.user.findFirst({
+    where: { id: studentId, role: "student" },
+  });
+  if (!student) {
+    return NextResponse.json({ error: "Ученик не найден" }, { status: 404 });
+  }
+
+  if (action === "reset_password") {
+    const newPassword = generateSecurePassword(12);
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+    await prisma.user.update({
+      where: { id: student.id },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+    return NextResponse.json({
+      ok: true,
+      email: student.email,
+      name: student.name,
+      password: newPassword,
+    });
+  }
+
+  if (action === "unlink_parent") {
+    const newLinkCode = generateSecureLinkCode();
+    await prisma.user.update({
+      where: { id: student.id },
+      data: { parentId: null, linkCode: newLinkCode },
+    });
+    return NextResponse.json({
+      ok: true,
+      linkCode: newLinkCode,
+      message: "Привязка родителя сброшена, выпущен новый код.",
+    });
+  }
+
+  const groupId = body?.groupId ? String(body.groupId) : null;
+  if (groupId) {
+    const group = await prisma.group.findUnique({ where: { id: groupId } });
+    if (!group) {
+      return NextResponse.json({ error: "Группа не найдена" }, { status: 404 });
+    }
+  }
+
   const updated = await prisma.user.update({
-    where: { id: studentId },
+    where: { id: student.id },
     data: { groupId },
     select: { id: true, groupId: true },
   });

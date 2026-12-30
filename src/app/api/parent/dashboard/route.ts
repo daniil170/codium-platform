@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/security";
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -84,11 +85,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Доступ только для родителя" }, { status: 403 });
   }
 
+  const rate = checkRateLimit(`linkCode:${user.id}`, 6, 15 * 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Слишком много попыток ввода кода. Попробуйте через 15 минут." },
+      { status: 429 }
+    );
+  }
+
   const body = await req.json();
   const linkCode = String(body?.linkCode ?? "").trim().toUpperCase();
 
-  if (!linkCode) {
-    return NextResponse.json({ error: "Введите код ученика" }, { status: 400 });
+  if (!linkCode || linkCode.length > 32) {
+    return NextResponse.json({ error: "Введите корректный код ученика" }, { status: 400 });
   }
 
   const student = await prisma.user.findFirst({
@@ -99,6 +108,16 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: "Ученик с таким кодом не найден" },
       { status: 404 }
+    );
+  }
+
+  if (student.parentId && student.parentId !== user.id) {
+    return NextResponse.json(
+      {
+        error:
+          "Этот ученик уже привязан к другому аккаунту родителя. Обратитесь к преподавателю.",
+      },
+      { status: 409 }
     );
   }
 

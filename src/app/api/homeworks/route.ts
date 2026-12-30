@@ -42,8 +42,8 @@ export async function POST(req: Request) {
 
   const body = await req.json();
   const homeworkId = String(body?.homeworkId ?? "");
-  const submissionText = String(body?.submissionText ?? "").trim();
-  const submissionCode = String(body?.submissionCode ?? "");
+  const submissionText = String(body?.submissionText ?? "").trim().slice(0, 5000);
+  const submissionCode = String(body?.submissionCode ?? "").slice(0, 30000);
 
   if (!homeworkId || (!submissionText && !submissionCode.trim())) {
     return NextResponse.json(
@@ -58,6 +58,12 @@ export async function POST(req: Request) {
 
   if (!existing) {
     return NextResponse.json({ error: "Задание не найдено" }, { status: 404 });
+  }
+  if (existing.status === "approved") {
+    return NextResponse.json(
+      { error: "Это домашнее задание уже принято преподавателем." },
+      { status: 409 }
+    );
   }
 
   const [updated] = await prisma.$transaction([
@@ -92,7 +98,9 @@ export async function PATCH(req: Request) {
   const body = await req.json();
   const homeworkId = String(body?.homeworkId ?? "");
   const action = String(body?.action ?? "approve"); // "approve" | "revision"
-  const teacherComment = String(body?.teacherComment ?? "").trim();
+  const teacherComment = String(body?.teacherComment ?? "")
+    .trim()
+    .slice(0, 1000);
   const bonusXp = Number(body?.bonusXp ?? 0) || 0;
 
   const hw = await prisma.homework.findUnique({ where: { id: homeworkId } });

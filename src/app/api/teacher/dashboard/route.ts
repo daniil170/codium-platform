@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { generateInviteCode } from "@/lib/security";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -139,7 +140,7 @@ export async function POST(req: Request) {
     data: {
       name,
       schedule,
-      inviteCode: `GRP-${Math.floor(100 + Math.random() * 900)}`,
+      inviteCode: generateInviteCode(),
       teacherId: user.id,
     },
   });

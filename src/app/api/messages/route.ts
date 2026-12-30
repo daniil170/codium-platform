@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { callGemini, checkChildSafety } from "@/lib/ai";
 import { publishRealtimeEvent } from "@/lib/realtime";
+import { checkRateLimit } from "@/lib/security";
 
 async function ensureThread({
   slug,
@@ -60,11 +61,12 @@ export async function GET() {
       });
     }
 
-    const teacher = await prisma.user.findFirst({
+    const teachers = await prisma.user.findMany({
       where: { role: "teacher" },
       select: { id: true, name: true },
+      orderBy: { createdAt: "asc" },
     });
-    if (teacher) {
+    for (const teacher of teachers) {
       const [slug, a, b] = dmSlug(user.id, teacher.id);
       await ensureThread({
         slug,
@@ -84,11 +86,12 @@ export async function GET() {
       participantAId: user.id,
     });
   } else if (user.role === "parent") {
-    const teacher = await prisma.user.findFirst({
+    const teachers = await prisma.user.findMany({
       where: { role: "teacher" },
       select: { id: true, name: true },
+      orderBy: { createdAt: "asc" },
     });
-    if (teacher) {
+    for (const teacher of teachers) {
       const [slug, a, b] = dmSlug(user.id, teacher.id);
       await ensureThread({
         slug,
@@ -229,9 +232,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
   }
 
+  const rate = checkRateLimit(`msg:${user.id}`, 30, 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Слишком частая отправка сообщений. Подождите минуту." },
+      { status: 429 }
+    );
+  }
+
   const body = await req.json();
   const threadId = String(body?.threadId ?? "");
-  const text = String(body?.text ?? "").trim();
+  const text = String(body?.text ?? "").trim().slice(0, 2000);
 
   if (!threadId || !text) {
     return NextResponse.json(

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "./prisma";
@@ -7,10 +8,24 @@ export type UserRole = "student" | "teacher" | "parent";
 
 const COOKIE_NAME = "codium_session";
 
+const globalForAuth = globalThis as unknown as {
+  codiumEphemeralSecret?: string;
+};
+
 function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET || "codium-dev-secret-change-in-production-2026";
-  return new TextEncoder().encode(secret);
+  const envSecret = process.env.AUTH_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) {
+    return new TextEncoder().encode(envSecret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "AUTH_SECRET must be set to a random string of at least 32 characters in production."
+    );
+  }
+  if (!globalForAuth.codiumEphemeralSecret) {
+    globalForAuth.codiumEphemeralSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return new TextEncoder().encode(globalForAuth.codiumEphemeralSecret);
 }
 
 export interface SessionPayload {
@@ -18,13 +33,14 @@ export interface SessionPayload {
   role: UserRole;
   email: string;
   name: string;
+  tokenVersion: number;
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("14d")
+    .setExpirationTime("7d")
     .sign(getJwtSecret());
 }
 
@@ -32,13 +48,20 @@ export async function verifySessionToken(
   token: string
 ): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
+    const { payload } = await jwtVerify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    });
     if (!payload.userId || !payload.role) return null;
+    const role = String(payload.role);
+    if (role !== "student" && role !== "teacher" && role !== "parent") {
+      return null;
+    }
     return {
       userId: String(payload.userId),
-      role: payload.role as UserRole,
+      role: role as UserRole,
       email: String(payload.email ?? ""),
       name: String(payload.name ?? ""),
+      tokenVersion: Number(payload.tokenVersion ?? 0),
     };
   } catch {
     return null;
@@ -52,8 +75,11 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.COOKIE_SECURE === "true",
-    maxAge: 60 * 60 * 24 * 14,
+    secure:
+      process.env.COOKIE_SECURE === "true" ||
+      (process.env.NODE_ENV === "production" &&
+        process.env.COOKIE_SECURE !== "false"),
+    maxAge: 60 * 60 * 24 * 7,
   });
 }
 
@@ -102,6 +128,9 @@ export async function getCurrentUser() {
   });
 
   if (!user) return null;
+  if (user.tokenVersion !== session.tokenVersion) {
+    return null;
+  }
 
   // Reset daily AI counter if date changed
   const today = new Date().toISOString().slice(0, 10);

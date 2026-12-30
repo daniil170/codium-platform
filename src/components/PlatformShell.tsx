@@ -42,7 +42,7 @@ const NAV_ITEMS: Array<{
         {
           href: "/app/emulator",
           label: "Эмуляторы (Dev)",
-          roles: ["student", "teacher", "parent"] as UserRole[],
+          roles: ["teacher"] as UserRole[],
         },
       ]
     : []),

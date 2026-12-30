@@ -43,7 +43,6 @@ interface UserContextValue {
   loading: boolean;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
-  switchDemoRole: (role: UserRole) => Promise<void>;
 }
 
 const UserContext = createContext<UserContextValue>({
@@ -51,7 +50,6 @@ const UserContext = createContext<UserContextValue>({
   loading: true,
   refreshUser: async () => {},
   logout: async () => {},
-  switchDemoRole: async () => {},
 });
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
@@ -98,32 +96,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     window.location.assign("/login");
   }, []);
 
-  const switchDemoRole = useCallback(
-    async (role: UserRole) => {
-      const emailMap: Record<UserRole, string> = {
-        student: "student@codium.school",
-        teacher: "teacher@codium.school",
-        parent: "parent@codium.school",
-      };
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: emailMap[role],
-          password: "codium123",
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        window.location.assign(data.redirectTo || "/app");
-      }
-    },
-    []
-  );
-
   return (
     <UserContext.Provider
-      value={{ user, loading, refreshUser, logout, switchDemoRole }}
+      value={{ user, loading, refreshUser, logout }}
     >
       {children}
     </UserContext.Provider>

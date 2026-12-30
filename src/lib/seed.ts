@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
+import { BCRYPT_COST, generateSecurePassword } from "./security";
 
 let seedPromise: Promise<void> | null = null;
 
@@ -41,23 +42,47 @@ async function runSeed() {
   const existingUsers = await prisma.user.count();
   if (existingUsers > 0) return;
 
-  const passwordHash = await bcrypt.hash("codium123", 10);
+  const daniilPassword =
+    process.env.SEED_TEACHER_DANIIL_PASSWORD?.trim() ||
+    generateSecurePassword(16);
+  const adilPassword =
+    process.env.SEED_TEACHER_ADIL_PASSWORD?.trim() ||
+    generateSecurePassword(16);
+
+  const [daniilHash, adilHash] = await Promise.all([
+    bcrypt.hash(daniilPassword, BCRYPT_COST),
+    bcrypt.hash(adilPassword, BCRYPT_COST),
+  ]);
   const today = new Date().toISOString().slice(0, 10);
 
-  // Clean starter teacher account (no mock students, lessons, homeworks, or leads)
-  await prisma.user.create({
-    data: {
-      email: "teacher@codium.school",
-      passwordHash,
-      name: "Даниил Ивакин",
-      role: "teacher",
-      xp: 0,
-      coins: 0,
-      badges: 0,
-      plan: "extended",
-      aiDailyLimit: 100,
-      aiLastResetDate: today,
-    },
+  // Two verified teacher accounts (no weak default demo passwords)
+  await prisma.user.createMany({
+    data: [
+      {
+        email: "daniil@codium.school",
+        passwordHash: daniilHash,
+        name: "Даниил Ивакин",
+        role: "teacher",
+        xp: 0,
+        coins: 0,
+        badges: 0,
+        plan: "extended",
+        aiDailyLimit: 100,
+        aiLastResetDate: today,
+      },
+      {
+        email: "adil@codium.school",
+        passwordHash: adilHash,
+        name: "Адиль",
+        role: "teacher",
+        xp: 0,
+        coins: 0,
+        badges: 0,
+        plan: "extended",
+        aiDailyLimit: 100,
+        aiLastResetDate: today,
+      },
+    ],
   });
 
   // Base virtual shop catalog

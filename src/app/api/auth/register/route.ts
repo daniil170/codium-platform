@@ -7,25 +7,52 @@ import {
   setSessionCookie,
   type UserRole,
 } from "@/lib/auth";
+import {
+  BCRYPT_COST,
+  checkRateLimit,
+  generateSecureLinkCode,
+  getClientIp,
+  validatePasswordStrength,
+} from "@/lib/security";
 
 export async function POST(req: Request) {
   try {
     await ensureSeeded();
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`register:ip:${ip}`, 10, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Слишком много регистраций. Попробуйте позже." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const name = String(body?.name ?? "").trim();
     const email = String(body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
-    const rawRole = String(body?.role ?? "student");
+    const rawRole = String(body?.role ?? "parent");
     const inviteCode = String(body?.inviteCode ?? "").trim().toUpperCase();
 
-    const role: UserRole =
-      rawRole === "teacher" || rawRole === "parent" ? rawRole : "student";
-
-    if (!name || !email || password.length < 6) {
+    if (rawRole === "teacher") {
       return NextResponse.json(
-        { error: "Заполните имя, email и пароль (минимум 6 символов)" },
+        { error: "Регистрация преподавателей недоступна публично" },
+        { status: 403 }
+      );
+    }
+
+    const role: UserRole = rawRole === "student" ? "student" : "parent";
+
+    if (name.length < 2 || name.length > 80 || !email.includes("@") || email.length > 200) {
+      return NextResponse.json(
+        { error: "Укажите корректные имя и email" },
         { status: 400 }
       );
+    }
+
+    const passError = validatePasswordStrength(password);
+    if (passError) {
+      return NextResponse.json({ error: passError }, { status: 400 });
     }
 
     const existing = await prisma.user.findUnique({ where: { email } });
@@ -38,29 +65,30 @@ export async function POST(req: Request) {
 
     let groupId: string | null = null;
     if (role === "student") {
-      if (inviteCode) {
-        const group = await prisma.group.findUnique({
-          where: { inviteCode },
-        });
-        if (!group) {
-          return NextResponse.json(
-            { error: "Группа с таким кодом приглашения не найдена" },
-            { status: 404 }
-          );
-        }
-        groupId = group.id;
-      } else {
-        const defaultGroup = await prisma.group.findFirst();
-        groupId = defaultGroup?.id ?? null;
+      if (!inviteCode) {
+        return NextResponse.json(
+          {
+            error:
+              "Для самостоятельной регистрации ученика нужен код группы от преподавателя.",
+          },
+          { status: 400 }
+        );
       }
+      const group = await prisma.group.findUnique({
+        where: { inviteCode },
+      });
+      if (!group) {
+        return NextResponse.json(
+          { error: "Группа с таким кодом приглашения не найдена" },
+          { status: 404 }
+        );
+      }
+      groupId = group.id;
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     const today = new Date().toISOString().slice(0, 10);
-    const linkCode =
-      role === "student"
-        ? `CODIUM-${Math.floor(1000 + Math.random() * 9000)}`
-        : null;
+    const linkCode = role === "student" ? generateSecureLinkCode() : null;
 
     const user = await prisma.user.create({
       data: {
@@ -104,6 +132,7 @@ export async function POST(req: Request) {
       role,
       email: user.email,
       name: user.name,
+      tokenVersion: user.tokenVersion,
     });
 
     return NextResponse.json({

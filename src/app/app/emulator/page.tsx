@@ -28,7 +28,7 @@ interface EmulatorState {
 }
 
 export default function EmulatorPage() {
-  const { user, refreshUser, switchDemoRole } = useUser();
+  const { user, refreshUser } = useUser();
   const [state, setState] = useState<EmulatorState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -145,22 +145,12 @@ export default function EmulatorPage() {
         </div>
 
         <div className="rounded-2xl border border-orange-100 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="text-xs font-semibold text-zinc-500">Быстрый вход</div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => switchDemoRole("teacher")}
-              className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                user?.role === "teacher"
-                  ? "bg-orange-500 text-white"
-                  : "bg-orange-50 text-orange-700 dark:bg-zinc-800 dark:text-zinc-300"
-              }`}
-            >
-              Преподаватель
-            </button>
+          <div className="text-xs font-semibold text-zinc-500">Защита доступа</div>
+          <div className="mt-1 text-lg font-extrabold text-emerald-600 dark:text-emerald-400">
+            Только Teacher
           </div>
           <p className="mt-1 text-[10px] text-zinc-400">
-            Ученики создаются преподавателем в /app/teacher
+            Ученики и родители не имеют доступа к этой консоли.
           </p>
         </div>
       </div>
