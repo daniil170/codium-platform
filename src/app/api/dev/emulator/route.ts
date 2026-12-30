@@ -20,8 +20,11 @@ export async function GET() {
   }
 
   const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json(
+      { error: "Доступ к эмуляторам разрешён только преподавателю" },
+      { status: 403 }
+    );
   }
 
   const [
@@ -95,8 +98,11 @@ export async function POST(req: Request) {
   }
 
   const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json(
+      { error: "Доступ к эмуляторам разрешён только преподавателю" },
+      { status: 403 }
+    );
   }
 
   const body = await req.json();
@@ -107,7 +113,7 @@ export async function POST(req: Request) {
     const reseeded =
       (await prisma.user.findUnique({ where: { email: user.email } })) ??
       (await prisma.user.findUnique({
-        where: { email: "student@codium.school" },
+        where: { email: "daniil@codium.school" },
       }));
     if (reseeded) {
       await setSessionCookie({
@@ -115,6 +121,7 @@ export async function POST(req: Request) {
         role: reseeded.role as UserRole,
         email: reseeded.email,
         name: reseeded.name,
+        tokenVersion: reseeded.tokenVersion,
       });
     }
     return NextResponse.json({
@@ -126,14 +133,13 @@ export async function POST(req: Request) {
   if (action === "grant_rewards") {
     const targetId =
       String(body?.studentId ?? "") ||
-      (user.role === "student"
-        ? user.id
-        : (
-            await prisma.user.findFirst({
-              where: { role: "student" },
-              select: { id: true },
-            })
-          )?.id ?? user.id);
+      (
+        await prisma.user.findFirst({
+          where: { role: "student" },
+          select: { id: true },
+        })
+      )?.id ||
+      user.id;
 
     const xp = Number(body?.xp ?? 100);
     const coins = Number(body?.coins ?? 100);
@@ -164,10 +170,9 @@ export async function POST(req: Request) {
 
   if (action === "set_ai_usage") {
     const mode = String(body?.mode ?? "reset"); // "reset" | "exhaust"
-    const targetStudent =
-      user.role === "student"
-        ? user
-        : await prisma.user.findFirst({ where: { role: "student" } });
+    const targetStudent = await prisma.user.findFirst({
+      where: { role: "student" },
+    });
     if (!targetStudent) {
       return NextResponse.json({ error: "Ученик не найден" }, { status: 404 });
     }
@@ -203,10 +208,9 @@ export async function POST(req: Request) {
   }
 
   if (action === "toggle_plan") {
-    const targetStudent =
-      user.role === "student"
-        ? user
-        : await prisma.user.findFirst({ where: { role: "student" } });
+    const targetStudent = await prisma.user.findFirst({
+      where: { role: "student" },
+    });
     if (!targetStudent) {
       return NextResponse.json({ error: "Ученик не найден" }, { status: 404 });
     }
@@ -305,10 +309,9 @@ export async function POST(req: Request) {
   }
 
   if (action === "simulate_homework") {
-    const student =
-      user.role === "student"
-        ? user
-        : await prisma.user.findFirst({ where: { role: "student" } });
+    const student = await prisma.user.findFirst({
+      where: { role: "student" },
+    });
     if (!student) {
       return NextResponse.json({ error: "Ученик не найден" }, { status: 404 });
     }

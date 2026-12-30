@@ -3,11 +3,40 @@ import type { NextRequest } from "next/server";
 import { getHomePathForRole, verifySessionToken } from "@/lib/auth";
 
 const STUDENT_ONLY_PATHS = ["/app/games", "/app/shop", "/app/league"];
-const TEACHER_ONLY_PATHS = ["/app/teacher"];
+const TEACHER_ONLY_PATHS = ["/app/teacher", "/app/emulator"];
 const PARENT_ONLY_PATHS = ["/app/parent"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Cross-site request forgery protection for mutating API routes
+  if (
+    pathname.startsWith("/api/") &&
+    request.method !== "GET" &&
+    request.method !== "HEAD" &&
+    request.method !== "OPTIONS"
+  ) {
+    const origin = request.headers.get("origin");
+    const host =
+      request.headers.get("x-forwarded-host") || request.headers.get("host");
+    if (origin && host) {
+      try {
+        const originHost = new URL(origin).host;
+        if (originHost !== host) {
+          return NextResponse.json(
+            { error: "Запрос отклонён (CSRF Origin mismatch)" },
+            { status: 403 }
+          );
+        }
+      } catch {
+        return NextResponse.json(
+          { error: "Некорректный Origin заголовок" },
+          { status: 403 }
+        );
+      }
+    }
+    return NextResponse.next();
+  }
 
   if (!pathname.startsWith("/app")) {
     return NextResponse.next();
@@ -58,5 +87,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*"],
+  matcher: ["/app/:path*", "/api/:path*"],
 };

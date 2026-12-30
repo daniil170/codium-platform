@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isSafeHttpUrl } from "@/lib/security";
 
 function validateLessonInput(body: Record<string, unknown>) {
   const number = Number(body?.number);
@@ -37,8 +38,11 @@ function validateLessonInput(body: Record<string, unknown>) {
   if (codeExample.length > 2000) {
     return { error: "Пример кода не должен превышать 2000 символов" };
   }
-  if (zoomUrl && !/^https?:\/\//i.test(zoomUrl)) {
+  if (zoomUrl && !isSafeHttpUrl(zoomUrl)) {
     return { error: "Ссылка на созвон должна начинаться с https:// или http://" };
+  }
+  if (recordingUrl && !isSafeHttpUrl(recordingUrl)) {
+    return { error: "Ссылка на запись должна начинаться с https:// или http://" };
   }
 
   return {
@@ -159,10 +163,46 @@ export async function PATCH(req: Request) {
       );
     }
 
+    const nextZoomUrl =
+      body?.zoomUrl !== undefined
+        ? String(body.zoomUrl).trim() || null
+        : lesson.zoomUrl;
+    const nextRecordingUrl =
+      body?.recordingUrl !== undefined
+        ? String(body.recordingUrl).trim() || null
+        : lesson.recordingUrl;
+    const nextStatus = body?.status ? String(body.status) : lesson.status;
+    const nextNumber = body?.number ? Number(body.number) : lesson.number;
+
+    if (nextZoomUrl && !isSafeHttpUrl(nextZoomUrl)) {
+      return NextResponse.json(
+        { error: "Ссылка на созвон должна начинаться с https:// или http://" },
+        { status: 400 }
+      );
+    }
+    if (nextRecordingUrl && !isSafeHttpUrl(nextRecordingUrl)) {
+      return NextResponse.json(
+        { error: "Ссылка на запись должна начинаться с https:// или http://" },
+        { status: 400 }
+      );
+    }
+    if (nextStatus !== "upcoming" && nextStatus !== "completed") {
+      return NextResponse.json(
+        { error: "Некорректный статус урока" },
+        { status: 400 }
+      );
+    }
+    if (!Number.isInteger(nextNumber) || nextNumber < 1 || nextNumber > 99) {
+      return NextResponse.json(
+        { error: "Номер урока должен быть целым числом от 1 до 99" },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.lesson.update({
       where: { id: lesson.id },
       data: {
-        number: body?.number ? Number(body.number) : lesson.number,
+        number: nextNumber,
         module: body?.module ? String(body.module).trim() : lesson.module,
         title,
         date: body?.date ? String(body.date).trim() : lesson.date,
@@ -175,15 +215,9 @@ export async function PATCH(req: Request) {
           body?.codeExample !== undefined
             ? String(body.codeExample)
             : lesson.codeExample,
-        status: body?.status ? String(body.status) : lesson.status,
-        zoomUrl:
-          body?.zoomUrl !== undefined
-            ? String(body.zoomUrl).trim() || null
-            : lesson.zoomUrl,
-        recordingUrl:
-          body?.recordingUrl !== undefined
-            ? String(body.recordingUrl).trim() || null
-            : lesson.recordingUrl,
+        status: nextStatus,
+        zoomUrl: nextZoomUrl,
+        recordingUrl: nextRecordingUrl,
       },
     });
     return NextResponse.json({ lesson: updated });

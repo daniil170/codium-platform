@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+
+function readLocalEnvPassword(key) {
+  if (process.env[key]) return process.env[key];
+  try {
+    const raw = fs.readFileSync(".env", "utf8");
+    const match = raw.match(new RegExp(`^${key}="?([^"\\n]+)"?`, "m"));
+    return match ? match[1] : "";
+  } catch {
+    return "";
+  }
+}
 
 const PORT = Number(process.env.E2E_PORT || 3112);
 const BASE = `http://localhost:${PORT}`;
@@ -88,13 +100,49 @@ async function runTests() {
     assert.equal(guardRes.status, 307);
     assert.ok(guardRes.headers.get("location")?.includes("/login"));
 
-    // 2. Teacher logs in and resets DB to clean mock-free state
+    // 2. Both real teachers log in & reset DB to clean mock-free state
+    const daniilPass = readLocalEnvPassword("SEED_TEACHER_DANIIL_PASSWORD");
+    const adilPass = readLocalEnvPassword("SEED_TEACHER_ADIL_PASSWORD");
+    assert.ok(daniilPass && adilPass, "Teacher seed passwords must be set in .env");
+
+    const adil = new CookieClient();
+    const adilLogin = await adil.json("/api/auth/login", {
+      email: "adil@codium.school",
+      password: adilPass,
+    });
+    assert.equal(adilLogin.status, 200);
+
     const teacher = new CookieClient();
     const tLogin = await teacher.json("/api/auth/login", {
-      email: "teacher@codium.school",
-      password: "codium123",
+      email: "daniil@codium.school",
+      password: daniilPass,
     });
     assert.equal(tLogin.status, 200);
+
+    // Security checks: block public teacher registration & weak passwords
+    const regTeacherRes = await anon.json("/api/auth/register", {
+      name: "Хакер",
+      email: "hacker.teacher@codium.school",
+      password: "StrongPass123",
+      role: "teacher",
+    });
+    assert.equal(regTeacherRes.status, 403);
+
+    const regWeakRes = await anon.json("/api/auth/register", {
+      name: "Родитель",
+      email: "weak.parent@codium.school",
+      password: "codium123",
+      role: "parent",
+    });
+    assert.equal(regWeakRes.status, 400);
+
+    const regStudentNoInvite = await anon.json("/api/auth/register", {
+      name: "Ученик без кода",
+      email: "noinvite@codium.school",
+      password: "StrongPass123",
+      role: "student",
+    });
+    assert.equal(regStudentNoInvite.status, 400);
 
     const resetRes = await teacher.json("/api/dev/emulator", {
       action: "reset_db",
@@ -173,6 +221,11 @@ async function runTests() {
     });
     assert.equal(sLogin.status, 200);
     assert.equal((await student.fetch("/api/teacher/dashboard")).status, 403);
+    assert.equal((await student.fetch("/api/dev/emulator")).status, 403);
+    assert.equal(
+      (await student.json("/api/dev/emulator", { action: "reset_db" })).status,
+      403
+    );
 
     // 6. AI Sandbox PII block & run, Codi-bot, PromptBook
     const piiRes = await student.json("/api/ai/sandbox", {
@@ -293,7 +346,7 @@ async function runTests() {
     const pReg = await parent.json("/api/auth/register", {
       name: "Елена К.",
       email: "elena.parent@codium.school",
-      password: "password123",
+      password: "ParentPass123",
       role: "parent",
     });
     assert.equal(pReg.status, 200);
@@ -304,6 +357,51 @@ async function runTests() {
         })
       ).status,
       200
+    );
+
+    // Second parent must NOT be able to hijack an already-linked student
+    const parent2 = new CookieClient();
+    assert.equal(
+      (
+        await parent2.json("/api/auth/register", {
+          name: "Злоумышленник",
+          email: "hijack.parent@codium.school",
+          password: "ParentPass123",
+          role: "parent",
+        })
+      ).status,
+      200
+    );
+    assert.equal(
+      (
+        await parent2.json("/api/parent/dashboard", {
+          linkCode: s1Enroll.data.credentials.linkCode,
+        })
+      ).status,
+      409
+    );
+
+    // Brute-force lockout check: 5 wrong passwords lock account (423)
+    const brute = new CookieClient();
+    for (let i = 0; i < 4; i += 1) {
+      assert.equal(
+        (
+          await brute.json("/api/auth/login", {
+            email: "hijack.parent@codium.school",
+            password: "WrongPassword1",
+          })
+        ).status,
+        401
+      );
+    }
+    assert.equal(
+      (
+        await brute.json("/api/auth/login", {
+          email: "hijack.parent@codium.school",
+          password: "WrongPassword1",
+        })
+      ).status,
+      423
     );
     const pPlan = await parent.json(
       "/api/parent/dashboard",

@@ -8,20 +8,23 @@ datasource db {
 }
 
 model User {
-  id              String   @id @default(cuid())
-  email           String   @unique
-  passwordHash    String
-  name            String
-  role            String   @default("student") // "student" | "teacher" | "parent"
-  xp              Int      @default(0)
-  coins           Int      @default(150)
-  badges          Int      @default(1)
-  linkCode        String?  @unique
-  plan            String   @default("extended") // "basic" | "extended"
-  aiRequestsToday Int      @default(0)
-  aiDailyLimit    Int      @default(30)
-  aiLastResetDate String?
-  createdAt       DateTime @default(now())
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  passwordHash        String
+  name                String
+  role                String    @default("student") // "student" | "teacher" | "parent"
+  xp                  Int       @default(0)
+  coins               Int       @default(150)
+  badges              Int       @default(1)
+  linkCode            String?   @unique
+  plan                String    @default("extended") // "basic" | "extended"
+  aiRequestsToday     Int       @default(0)
+  aiDailyLimit        Int       @default(30)
+  aiLastResetDate     String?
+  tokenVersion        Int       @default(0)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
 
   groupId String?
   group   Group?  @relation("GroupStudents", fields: [groupId], references: [id])
