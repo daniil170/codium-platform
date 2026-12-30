@@ -124,6 +124,11 @@ export default function LeaguePage() {
         {/* My Portfolio */}
         <div className="space-y-4 lg:col-span-5">
           <h2 className="font-bold">Моё портфолио ({projects.length})</h2>
+          {projects.length === 0 && (
+            <div className="rounded-2xl border border-orange-100 bg-white p-5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+              Опубликуй свой первый проект из Рабочего пространства!
+            </div>
+          )}
           {projects.map((proj) => (
             <div
               key={proj.id}
@@ -154,6 +159,11 @@ export default function LeaguePage() {
         </div>
 
         <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {showcase.length === 0 && (
+            <div className="rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+              В Витрине класса пока нет опубликованных работ.
+            </div>
+          )}
           {showcase.map((item) => (
             <div
               key={item.id}

@@ -2,6 +2,71 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+function validateLessonInput(body: Record<string, unknown>) {
+  const number = Number(body?.number);
+  const moduleName = String(body?.module ?? "").trim();
+  const title = String(body?.title ?? "").trim();
+  const date = String(body?.date ?? "").trim();
+  const summary = String(body?.summary ?? "").trim();
+  const promptExample = String(body?.promptExample ?? "").trim();
+  const codeExample = String(body?.codeExample ?? "").trim();
+  const zoomUrl = String(body?.zoomUrl ?? "").trim() || null;
+  const recordingUrl = String(body?.recordingUrl ?? "").trim() || null;
+  const homeworkTitle = String(body?.homeworkTitle ?? "").trim();
+  const homeworkXp = Number(body?.homeworkXp ?? 100);
+  const homeworkCoins = Number(body?.homeworkCoins ?? 40);
+
+  if (!Number.isInteger(number) || number < 1 || number > 99) {
+    return { error: "Номер урока должен быть целым числом от 1 до 99" };
+  }
+  if (moduleName.length < 3 || moduleName.length > 60) {
+    return { error: "Модуль должен содержать от 3 до 60 символов" };
+  }
+  if (title.length < 5 || title.length > 100) {
+    return { error: "Название темы должно содержать от 5 до 100 символов" };
+  }
+  if (date.length < 2 || date.length > 40) {
+    return { error: "Дата и время должны содержать от 2 до 40 символов" };
+  }
+  if (summary.length < 20 || summary.length > 600) {
+    return { error: "Краткий конспект должен содержать от 20 до 600 символов" };
+  }
+  if (promptExample.length > 400) {
+    return { error: "Пример промпта не должен превышать 400 символов" };
+  }
+  if (codeExample.length > 2000) {
+    return { error: "Пример кода не должен превышать 2000 символов" };
+  }
+  if (zoomUrl && !/^https?:\/\//i.test(zoomUrl)) {
+    return { error: "Ссылка на созвон должна начинаться с https:// или http://" };
+  }
+
+  return {
+    data: {
+      number,
+      module: moduleName,
+      title,
+      date,
+      summary,
+      promptExample:
+        promptExample ||
+        "Ты добрый наставник. Объясни тему урока ученику 3 класса в 3 коротких предложениях.",
+      codeExample:
+        codeExample ||
+        `<button onclick="alert('Урок ${number}')">Проверить</button>`,
+      zoomUrl,
+      recordingUrl,
+      homeworkTitle: homeworkTitle || `Практика к уроку ${number}: ${title}`,
+      homeworkXp: Number.isFinite(homeworkXp)
+        ? Math.min(Math.max(homeworkXp, 10), 500)
+        : 100,
+      homeworkCoins: Number.isFinite(homeworkCoins)
+        ? Math.min(Math.max(homeworkCoins, 0), 200)
+        : 40,
+    },
+  };
+}
+
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) {
@@ -26,39 +91,21 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json();
-  const number = Number(body?.number);
-  const moduleName = String(body?.module ?? "Модуль 1 · ИИ и безопасность").trim();
-  const title = String(body?.title ?? "").trim();
-  const date = String(body?.date ?? "Скоро").trim();
-  const summary = String(body?.summary ?? "").trim();
-  const promptExample = String(body?.promptExample ?? "").trim();
-  const codeExample = String(body?.codeExample ?? "").trim();
-  const zoomUrl = String(body?.zoomUrl ?? "").trim() || null;
-
-  if (!number || !title || !summary) {
-    return NextResponse.json(
-      { error: "Заполните номер, название и конспект урока" },
-      { status: 400 }
-    );
+  const validated = validateLessonInput(body);
+  if ("error" in validated) {
+    return NextResponse.json({ error: validated.error }, { status: 400 });
   }
+
+  const { homeworkTitle, homeworkXp, homeworkCoins, ...lessonFields } =
+    validated.data;
 
   const lesson = await prisma.lesson.create({
     data: {
-      number,
-      module: moduleName,
-      title,
-      date,
+      ...lessonFields,
       status: "upcoming",
-      summary,
-      promptExample:
-        promptExample ||
-        "Ты добрый наставник. Объясни тему урока в 3 коротких предложениях.",
-      codeExample: codeExample || `<button>Урок ${number}</button>`,
-      zoomUrl,
     },
   });
 
-  // Automatically create homework stub for all students
   const students = await prisma.user.findMany({
     where: { role: "student" },
     select: { id: true },
@@ -66,11 +113,11 @@ export async function POST(req: Request) {
   if (students.length > 0) {
     await prisma.homework.createMany({
       data: students.map((s) => ({
-        lessonNumber: number,
-        title: `Практика к уроку ${number}: ${title}`,
+        lessonNumber: lessonFields.number,
+        title: homeworkTitle,
         status: "todo",
-        xp: 100,
-        coinsReward: 40,
+        xp: homeworkXp,
+        coinsReward: homeworkCoins,
         studentId: s.id,
       })),
     });
@@ -93,14 +140,33 @@ export async function PATCH(req: Request) {
   }
 
   if (user.role === "teacher") {
+    const title =
+      body?.title !== undefined ? String(body.title).trim() : lesson.title;
+    const summary =
+      body?.summary !== undefined
+        ? String(body.summary).trim()
+        : lesson.summary;
+    if (title.length < 5 || title.length > 100) {
+      return NextResponse.json(
+        { error: "Название темы должно содержать от 5 до 100 символов" },
+        { status: 400 }
+      );
+    }
+    if (summary.length < 20 || summary.length > 600) {
+      return NextResponse.json(
+        { error: "Краткий конспект должен содержать от 20 до 600 символов" },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.lesson.update({
       where: { id: lesson.id },
       data: {
         number: body?.number ? Number(body.number) : lesson.number,
         module: body?.module ? String(body.module).trim() : lesson.module,
-        title: body?.title ? String(body.title).trim() : lesson.title,
+        title,
         date: body?.date ? String(body.date).trim() : lesson.date,
-        summary: body?.summary ? String(body.summary).trim() : lesson.summary,
+        summary,
         promptExample:
           body?.promptExample !== undefined
             ? String(body.promptExample).trim()
@@ -114,12 +180,15 @@ export async function PATCH(req: Request) {
           body?.zoomUrl !== undefined
             ? String(body.zoomUrl).trim() || null
             : lesson.zoomUrl,
+        recordingUrl:
+          body?.recordingUrl !== undefined
+            ? String(body.recordingUrl).trim() || null
+            : lesson.recordingUrl,
       },
     });
     return NextResponse.json({ lesson: updated });
   }
 
-  // Student marks lesson summary as read (+20 XP, +10 CC once via Attendance)
   const existingAtt = await prisma.attendance.findUnique({
     where: { lessonId_studentId: { lessonId: lesson.id, studentId: user.id } },
   });

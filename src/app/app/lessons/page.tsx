@@ -60,10 +60,10 @@ export default function LessonsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Карта приключений · 16 уроков
+            Уроки и электронные конспекты
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            5 модулей, электронные конспекты и мгновенный запуск в песочнице.
+            Программа курса, конспекты и мгновенный запуск примеров в песочнице.
           </p>
         </div>
 
@@ -110,6 +110,11 @@ export default function LessonsPage() {
       )}
 
       <div className="space-y-5">
+        {visibleLessons.length === 0 && (
+          <div className="rounded-2xl border border-orange-100 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            Уроки курса ещё не добавлены — преподаватель скоро опубликует расписание и первые конспекты.
+          </div>
+        )}
         {visibleLessons.map((lesson) => {
           const sandboxUrl = `/app/workspace?task=${encodeURIComponent(
             lesson.promptExample
