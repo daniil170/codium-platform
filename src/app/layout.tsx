@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Codium School — Онлайн-школа ИИ и программирования для детей",
+  title: "Codium School",
   description:
     "Интерактивная онлайн-школа и собственная платформа по промпт-инжинирингу, ИИ и программированию для учеников 3–4 классов.",
   icons: {
