@@ -34,7 +34,12 @@ interface HomeworkItem {
 interface LessonOption {
   id: string;
   number: number;
+  module: string;
   title: string;
+  date: string;
+  status: string;
+  summary: string;
+  zoomUrl: string | null;
 }
 
 interface TrialLeadItem {
@@ -73,6 +78,11 @@ export default function TeacherPage() {
   // Attendance quick mark
   const [attLessonId, setAttLessonId] = useState("");
   const [attStudentId, setAttStudentId] = useState("");
+  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editSummary, setEditSummary] = useState("");
+  const [editZoomUrl, setEditZoomUrl] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -190,6 +200,57 @@ export default function TeacherPage() {
       setLessonTitle("");
       setLessonSummary("");
       setNotice("Урок и домашнее задание добавлены для всех учеников!");
+      await loadDashboard();
+    }
+  };
+
+  const startEditLesson = (l: LessonOption) => {
+    setEditingLessonId(l.id);
+    setEditTitle(l.title);
+    setEditDate(l.date);
+    setEditSummary(l.summary);
+    setEditZoomUrl(l.zoomUrl ?? "");
+  };
+
+  const saveEditLesson = async (lessonId: string) => {
+    const res = await fetch("/api/lessons", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lessonId,
+        title: editTitle,
+        date: editDate,
+        summary: editSummary,
+        zoomUrl: editZoomUrl,
+      }),
+    });
+    if (res.ok) {
+      setEditingLessonId(null);
+      setNotice("Урок обновлён!");
+      await loadDashboard();
+    }
+  };
+
+  const toggleLessonStatus = async (l: LessonOption) => {
+    const nextStatus = l.status === "completed" ? "upcoming" : "completed";
+    const res = await fetch("/api/lessons", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lessonId: l.id, status: nextStatus }),
+    });
+    if (res.ok) {
+      setNotice(`Статус Урока ${l.number} обновлён.`);
+      await loadDashboard();
+    }
+  };
+
+  const deleteLesson = async (lessonId: string) => {
+    const res = await fetch(
+      `/api/lessons?lessonId=${encodeURIComponent(lessonId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setNotice("Урок удалён.");
       await loadDashboard();
     }
   };
@@ -419,6 +480,110 @@ export default function TeacherPage() {
           Добавить урок и создать ДЗ ученикам
         </button>
       </form>
+
+      {/* Lessons CRUD Manager */}
+      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="font-bold">Управление уроками и расписанием ({lessons.length})</h2>
+        <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-1">
+          {lessons.map((l) => (
+            <div
+              key={l.id}
+              className="rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              {editingLessonId === l.id ? (
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      placeholder="Название"
+                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                    <input
+                      type="text"
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      placeholder="Дата / время"
+                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={editZoomUrl}
+                    onChange={(e) => setEditZoomUrl(e.target.value)}
+                    placeholder="Ссылка Zoom / Meet"
+                    className="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <textarea
+                    value={editSummary}
+                    onChange={(e) => setEditSummary(e.target.value)}
+                    rows={2}
+                    className="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => saveEditLesson(l.id)}
+                      className="cursor-pointer rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Сохранить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingLessonId(null)}
+                      className="cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 font-semibold dark:border-zinc-700"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold">
+                      Урок {l.number}: {l.title}{" "}
+                      <span className="font-normal text-zinc-400">
+                        · {l.date}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-zinc-500">
+                      {l.summary}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleLessonStatus(l)}
+                      className={`cursor-pointer rounded-lg px-2.5 py-1 font-semibold ${
+                        l.status === "completed"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "bg-orange-500/10 text-orange-600 dark:text-orange-400"
+                      }`}
+                    >
+                      {l.status === "completed" ? "Проведён" : "Предстоит"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEditLesson(l)}
+                      className="cursor-pointer rounded-lg border border-orange-200 bg-white px-2.5 py-1 font-semibold hover:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                      Изменить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteLesson(l.id)}
+                      className="cursor-pointer rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Trial Leads from Landing Page */}
       <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">

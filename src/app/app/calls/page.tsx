@@ -43,12 +43,15 @@ export default function CallsPage() {
   const [camError, setCamError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [msgInput, setMsgInput] = useState("");
+  const [zoomInput, setZoomInput] = useState("");
+  const [zoomSaved, setZoomSaved] = useState(false);
 
   const loadCallData = useCallback(async () => {
     const res = await fetch("/api/calls", { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
     setRoom(data.room ?? null);
+    if (data.room?.zoomUrl) setZoomInput(data.room.zoomUrl);
     setRecordings(data.recordings ?? []);
     setSimSpeaking(Boolean(data.simSpeaking));
     setSimHand(Boolean(data.simHand));
@@ -62,6 +65,7 @@ export default function CallsPage() {
         .then((data) => {
           if (!active || !data) return;
           setRoom(data.room ?? null);
+          setZoomInput((prev) => prev || data.room?.zoomUrl || "");
           setRecordings(data.recordings ?? []);
           setSimSpeaking(Boolean(data.simSpeaking));
           setSimHand(Boolean(data.simHand));
@@ -208,6 +212,21 @@ export default function CallsPage() {
     }
   };
 
+  const updateZoomUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!room) return;
+    setZoomSaved(false);
+    const res = await fetch("/api/calls", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roomId: room.id, zoomUrl: zoomInput }),
+    });
+    if (res.ok) {
+      setZoomSaved(true);
+      await loadCallData();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -259,6 +278,30 @@ export default function CallsPage() {
         <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs font-medium text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
           {camError}
         </div>
+      )}
+
+      {user?.role === "teacher" && room && (
+        <form
+          onSubmit={updateZoomUrl}
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-orange-100 bg-white p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <span className="font-bold text-orange-500">
+            Ссылка Zoom / Meet для урока:
+          </span>
+          <input
+            type="url"
+            value={zoomInput}
+            onChange={(e) => setZoomInput(e.target.value)}
+            placeholder="https://zoom.us/j/..."
+            className="min-w-[220px] flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-1.5 outline-none dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <button
+            type="submit"
+            className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-1.5 font-semibold text-white hover:bg-orange-600"
+          >
+            {zoomSaved ? "Сохранено" : "Сохранить ссылку"}
+          </button>
+        </form>
       )}
 
       {/* Video Room */}

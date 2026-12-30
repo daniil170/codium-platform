@@ -2,25 +2,41 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function GET() {
+export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "parent") {
     return NextResponse.json({ error: "Доступ только для родителя" }, { status: 403 });
   }
 
-  const child = await prisma.user.findFirst({
+  const { searchParams } = new URL(req.url);
+  const requestedChildId = searchParams.get("childId");
+
+  const childrenList = await prisma.user.findMany({
     where: { parentId: user.id, role: "student" },
-    include: {
-      group: true,
-      homeworks: true,
-      attendances: true,
-      projects: { orderBy: { createdAt: "desc" } },
-      activities: { orderBy: { createdAt: "desc" }, take: 8 },
-    },
+    select: { id: true, name: true },
+    orderBy: { createdAt: "asc" },
   });
 
+  const targetId =
+    (requestedChildId && childrenList.some((c) => c.id === requestedChildId)
+      ? requestedChildId
+      : childrenList[0]?.id) ?? null;
+
+  const child = targetId
+    ? await prisma.user.findUnique({
+        where: { id: targetId },
+        include: {
+          group: true,
+          homeworks: true,
+          attendances: true,
+          projects: { orderBy: { createdAt: "desc" } },
+          activities: { orderBy: { createdAt: "desc" }, take: 8 },
+        },
+      })
+    : null;
+
   if (!child) {
-    return NextResponse.json({ child: null });
+    return NextResponse.json({ child: null, childrenList: [] });
   }
 
   const [totalLessons, allStudents] = await Promise.all([
@@ -38,6 +54,7 @@ export async function GET() {
   const rank = allStudents.findIndex((s) => s.id === child.id) + 1;
 
   return NextResponse.json({
+    childrenList,
     child: {
       id: child.id,
       name: child.name,
@@ -102,9 +119,14 @@ export async function PATCH(req: Request) {
   const body = await req.json();
   const plan = body?.plan === "basic" ? "basic" : "extended";
   const aiDailyLimit = plan === "extended" ? 30 : 5;
+  const childId = body?.childId ? String(body.childId) : null;
 
   const child = await prisma.user.findFirst({
-    where: { parentId: user.id, role: "student" },
+    where: {
+      parentId: user.id,
+      role: "student",
+      ...(childId ? { id: childId } : {}),
+    },
   });
   if (!child) {
     return NextResponse.json(

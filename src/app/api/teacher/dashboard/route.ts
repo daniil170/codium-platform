@@ -28,7 +28,16 @@ export async function GET() {
         orderBy: [{ status: "asc" }, { lessonNumber: "asc" }],
       }),
       prisma.lesson.findMany({
-        select: { id: true, number: true, title: true },
+        select: {
+          id: true,
+          number: true,
+          module: true,
+          title: true,
+          date: true,
+          status: true,
+          summary: true,
+          zoomUrl: true,
+        },
         orderBy: { number: "asc" },
       }),
       prisma.trialLead.findMany({
