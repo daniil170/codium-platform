@@ -13,10 +13,23 @@ interface GroupItem {
 interface StudentStat {
   id: string;
   name: string;
+  email: string;
+  linkCode: string | null;
+  groupId: string | null;
+  plan: string;
   attendance: string;
   hwDone: string;
   xp: number;
   coins: number;
+}
+
+interface EnrolledCredentials {
+  name: string;
+  email: string;
+  password: string;
+  linkCode: string;
+  groupName: string;
+  plan: string;
 }
 
 interface HomeworkItem {
@@ -83,6 +96,18 @@ export default function TeacherPage() {
   const [editDate, setEditDate] = useState("");
   const [editSummary, setEditSummary] = useState("");
   const [editZoomUrl, setEditZoomUrl] = useState("");
+
+  // Student enrollment from lead or manual
+  const [enrollName, setEnrollName] = useState("");
+  const [enrollEmail, setEnrollEmail] = useState("");
+  const [enrollPassword, setEnrollPassword] = useState("");
+  const [enrollGroupId, setEnrollGroupId] = useState("");
+  const [enrollPlan, setEnrollPlan] = useState<"basic" | "extended">("extended");
+  const [enrollLeadId, setEnrollLeadId] = useState<string | null>(null);
+  const [issuedCredentials, setIssuedCredentials] =
+    useState<EnrolledCredentials | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -97,6 +122,7 @@ export default function TeacherPage() {
     setLeads(data.leads ?? []);
     setAttLessonId((prev) => prev || data.lessons?.[0]?.id || "");
     setAttStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
+    setEnrollGroupId((prev) => prev || data.groups?.[0]?.id || "");
   }, []);
 
   useEffect(() => {
@@ -113,6 +139,7 @@ export default function TeacherPage() {
         setLeads(data.leads ?? []);
         setAttLessonId(data.lessons?.[0]?.id || "");
         setAttStudentId(data.studentStats?.[0]?.id || "");
+        setEnrollGroupId(data.groups?.[0]?.id || "");
       })
       .catch(() => {});
     return () => {
@@ -253,6 +280,83 @@ export default function TeacherPage() {
       setNotice("Урок удалён.");
       await loadDashboard();
     }
+  };
+
+  const startEnrollFromLead = (lead: TrialLeadItem) => {
+    const slug = lead.childName
+      .toLowerCase()
+      .replace(/[^a-z0-9]/gi, "")
+      .slice(0, 10);
+    setEnrollName(lead.childName);
+    setEnrollEmail(
+      `${slug || "student"}.${lead.id.slice(-4).toLowerCase()}@codium.school`
+    );
+    setEnrollPassword("");
+    setEnrollPlan(lead.plan === "basic" ? "basic" : "extended");
+    setEnrollLeadId(lead.id);
+    setIssuedCredentials(null);
+    document
+      .getElementById("enroll-student-card")
+      ?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const enrollStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    setCopiedCreds(false);
+    const res = await fetch("/api/teacher/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: enrollName,
+        email: enrollEmail,
+        password: enrollPassword,
+        groupId: enrollGroupId || undefined,
+        plan: enrollPlan,
+        leadId: enrollLeadId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotice(data.error || "Не удалось зачислить ученика");
+      return;
+    }
+    setIssuedCredentials(data.credentials);
+    setEnrollName("");
+    setEnrollEmail("");
+    setEnrollPassword("");
+    setEnrollLeadId(null);
+    setNotice(`Ученик ${data.credentials.name} зачислен и добавлен в группу!`);
+    await loadDashboard();
+  };
+
+  const changeStudentGroup = async (studentId: string, groupId: string) => {
+    const res = await fetch("/api/teacher/students", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentId, groupId: groupId || null }),
+    });
+    if (res.ok) {
+      setNotice("Группа ученика обновлена.");
+      await loadDashboard();
+    }
+  };
+
+  const copyCredentials = async () => {
+    if (!issuedCredentials) return;
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://codium.school";
+    const text = [
+      `Добро пожаловать в Codium School!`,
+      `Ученик: ${issuedCredentials.name}`,
+      `Группа: ${issuedCredentials.groupName}`,
+      `Вход на платформу: ${origin}/login`,
+      `Email (логин): ${issuedCredentials.email}`,
+      `Пароль: ${issuedCredentials.password}`,
+      `Код для привязки кабинета родителя: ${issuedCredentials.linkCode}`,
+    ].join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopiedCreds(true);
   };
 
   const reviewHomework = async (
@@ -602,28 +706,145 @@ export default function TeacherPage() {
                 </span>{" "}
                 · Тариф: {lead.plan === "extended" ? "С Коди-ботом" : "Базовый"}
               </div>
-              <select
-                value={lead.status}
-                onChange={(e) => updateLeadStatus(lead.id, e.target.value)}
-                className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                <option value="new">Новая</option>
-                <option value="contacted">Связались</option>
-                <option value="enrolled">Зачислен</option>
-              </select>
+              <div className="flex items-center gap-2">
+                {lead.status !== "enrolled" && (
+                  <button
+                    type="button"
+                    onClick={() => startEnrollFromLead(lead)}
+                    className="cursor-pointer rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
+                  >
+                    Зачислить ученика
+                  </button>
+                )}
+                <select
+                  value={lead.status}
+                  onChange={(e) => updateLeadStatus(lead.id, e.target.value)}
+                  className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  <option value="new">Новая</option>
+                  <option value="contacted">Связались</option>
+                  <option value="enrolled">Зачислен</option>
+                </select>
+              </div>
             </div>
           ))}
         </div>
       </div>
 
+      {/* Enroll Student & Issue Credentials */}
+      <div
+        id="enroll-student-card"
+        className="space-y-4 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold">
+              Зачислить ученика и выдать доступы родителю
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              После созвона с родителем создайте аккаунт ученика, добавьте его в группу и отправьте логин/пароль.
+            </p>
+          </div>
+          {enrollLeadId && (
+            <button
+              type="button"
+              onClick={() => setEnrollLeadId(null)}
+              className="cursor-pointer text-xs font-semibold text-orange-500 hover:underline"
+            >
+              Отвязать заявку
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={enrollStudent} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <input
+            type="text"
+            required
+            value={enrollName}
+            onChange={(e) => setEnrollName(e.target.value)}
+            placeholder="Имя ученика (напр. Егор С.)"
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <input
+            type="email"
+            required
+            value={enrollEmail}
+            onChange={(e) => setEnrollEmail(e.target.value)}
+            placeholder="Email для входа"
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <input
+            type="text"
+            value={enrollPassword}
+            onChange={(e) => setEnrollPassword(e.target.value)}
+            placeholder="Пароль (авто, если пусто)"
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <select
+            value={enrollGroupId}
+            onChange={(e) => setEnrollGroupId(e.target.value)}
+            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+          >
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <select
+              value={enrollPlan}
+              onChange={(e) =>
+                setEnrollPlan(e.target.value === "basic" ? "basic" : "extended")
+              }
+              className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              <option value="extended">С Коди-ботом</option>
+              <option value="basic">Базовый</option>
+            </select>
+            <button
+              type="submit"
+              className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+            >
+              Создать
+            </button>
+          </div>
+        </form>
+
+        {issuedCredentials && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold">
+                Готово! Данные для входа ученика ({issuedCredentials.name}):
+              </span>
+              <button
+                type="button"
+                onClick={copyCredentials}
+                className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-700"
+              >
+                {copiedCreds ? "Скопировано!" : "Скопировать для родителя"}
+              </button>
+            </div>
+            <div className="mt-2 grid gap-1 font-mono text-[11px] sm:grid-cols-2">
+              <div>Логин: {issuedCredentials.email}</div>
+              <div>Пароль: {issuedCredentials.password}</div>
+              <div>Группа: {issuedCredentials.groupName}</div>
+              <div>Код родителя: {issuedCredentials.linkCode}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Student Stats Table */}
       <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Статистика по ученикам</h2>
+        <h2 className="font-bold">Ученики и группы ({studentStats.length})</h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
                 <th className="pb-2">Ученик</th>
+                <th className="pb-2">Группа</th>
+                <th className="pb-2">Код родителя</th>
                 <th className="pb-2">Посещаемость</th>
                 <th className="pb-2">Принято ДЗ</th>
                 <th className="pb-2">Монеты</th>
@@ -633,7 +854,29 @@ export default function TeacherPage() {
             <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
               {studentStats.map((st) => (
                 <tr key={st.id}>
-                  <td className="py-3 font-semibold">{st.name}</td>
+                  <td className="py-3">
+                    <div className="font-semibold">{st.name}</div>
+                    <div className="font-mono text-[11px] text-zinc-400">
+                      {st.email}
+                    </div>
+                  </td>
+                  <td className="py-3">
+                    <select
+                      value={st.groupId ?? ""}
+                      onChange={(e) => changeStudentGroup(st.id, e.target.value)}
+                      className="rounded-lg border border-orange-200 bg-[#FFFBF7] px-2 py-1 text-xs font-semibold outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                    >
+                      <option value="">Без группы</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="py-3 font-mono text-xs text-zinc-500">
+                    {st.linkCode ?? "—"}
+                  </td>
                   <td className="py-3">{st.attendance}</td>
                   <td className="py-3">{st.hwDone}</td>
                   <td className="py-3 font-semibold text-indigo-500">

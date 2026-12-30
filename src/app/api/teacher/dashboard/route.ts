@@ -57,6 +57,10 @@ export async function GET() {
     return {
       id: st.id,
       name: st.name,
+      email: st.email,
+      linkCode: st.linkCode,
+      groupId: st.groupId,
+      plan: st.plan,
       attendance: `${Math.min(100, attendancePct)}%`,
       hwDone: `${doneHw}/${st.homeworks.length}`,
       submittedRatio:

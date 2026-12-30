@@ -229,6 +229,33 @@ async function runTests() {
     );
     assert.equal(delLesson.status, 200);
 
+    // 8b. Public lead created & teacher enrolls student from that lead
+    const freshLead = await anon.json("/api/leads", {
+      parentName: "Мария E2E",
+      childName: "Егор E2E",
+      childAge: "3 класс",
+      contact: "@maria_e2e",
+      plan: "extended",
+    });
+    assert.equal(freshLead.status, 200);
+
+    const enrollRes = await teacher.json("/api/teacher/students", {
+      name: "Егор E2E",
+      email: "egor.e2e@codium.school",
+      plan: "extended",
+      leadId: freshLead.data.lead.id,
+    });
+    assert.equal(enrollRes.status, 200);
+    assert.ok(enrollRes.data.credentials.password);
+
+    const enrolledClient = new CookieClient();
+    const enrolledLogin = await enrolledClient.json("/api/auth/login", {
+      email: enrollRes.data.credentials.email,
+      password: enrollRes.data.credentials.password,
+    });
+    assert.equal(enrolledLogin.status, 200);
+    assert.equal(enrolledLogin.data.user.role, "student");
+
     // 9. Parent dashboard & plan toggle
     const parent = new CookieClient();
     const pLogin = await parent.json("/api/auth/login", {
