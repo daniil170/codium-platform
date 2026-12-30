@@ -126,12 +126,16 @@ model UserPurchase {
 }
 
 model ChatThread {
-  id        String        @id @default(cuid())
-  slug      String        @unique
-  name      String
-  role      String
-  online    Boolean       @default(true)
-  messages  ChatMessage[]
+  id             String        @id @default(cuid())
+  slug           String        @unique
+  kind           String        @default("group") // "group" | "dm" | "bot"
+  name           String
+  role           String
+  online         Boolean       @default(true)
+  groupId        String?
+  participantAId String?
+  participantBId String?
+  messages       ChatMessage[]
 }
 
 model ChatMessage {

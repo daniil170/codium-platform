@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import PusherClient from "pusher-js";
 
 interface MessageItem {
   id: string;
@@ -13,10 +14,10 @@ interface MessageItem {
 interface ChatThread {
   id: string;
   slug: string;
+  kind: "group" | "dm" | "bot";
   name: string;
   role: string;
   online: boolean;
-  unread: number;
   messages: MessageItem[];
 }
 
@@ -32,7 +33,9 @@ export default function MessagesPage() {
     const data = await res.json();
     const list: ChatThread[] = data.threads ?? [];
     setChats(list);
-    setActiveId((prev) => prev || list[0]?.id || "");
+    setActiveId((prev) =>
+      prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ""
+    );
   }, []);
 
   useEffect(() => {
@@ -44,24 +47,40 @@ export default function MessagesPage() {
           if (!active || !data) return;
           const list: ChatThread[] = data.threads ?? [];
           setChats(list);
-          setActiveId((prev) => prev || list[0]?.id || "");
+          setActiveId((prev) =>
+            prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ""
+          );
         })
         .catch(() => {});
     };
     sync();
+
+    // Local SSE transport
     const es = new EventSource("/api/realtime");
     es.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data);
         if (parsed.channel === "messages") sync();
       } catch {
-        // ignore heartbeat/invalid payload
+        // ignore heartbeat
       }
     };
-    const timer = setInterval(sync, 15000);
+
+    // Cloud Pusher transport (when NEXT_PUBLIC_PUSHER_KEY & CLUSTER are configured)
+    let pusher: PusherClient | null = null;
+    const pKey = process.env.NEXT_PUBLIC_PUSHER_KEY;
+    const pCluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
+    if (pKey && pCluster) {
+      pusher = new PusherClient(pKey, { cluster: pCluster });
+      const channel = pusher.subscribe("codium-realtime");
+      channel.bind("messages", () => sync());
+    }
+
+    const timer = setInterval(sync, 4000);
     return () => {
       active = false;
       es.close();
+      pusher?.disconnect();
       clearInterval(timer);
     };
   }, []);
@@ -73,7 +92,7 @@ export default function MessagesPage() {
     if (!input.trim() || !activeChat) return;
     const text = input.trim();
     const targetChatId = activeChat.id;
-    const isBot = activeChat.slug === "codibot";
+    const isBot = activeChat.kind === "bot";
     setInput("");
 
     if (isBot) {
@@ -101,7 +120,7 @@ export default function MessagesPage() {
           Мессенджер платформы
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Общение с группой, преподавателем и Коди-ботом с сохранением истории.
+          Приватные диалоги 1-на-1 с преподавателем, чат группы и личный Коди-бот.
         </p>
       </div>
 
@@ -109,6 +128,11 @@ export default function MessagesPage() {
         {/* Chat List */}
         <div className="border-b border-orange-100 p-3 lg:col-span-4 lg:border-r lg:border-b-0 dark:border-zinc-800">
           <div className="space-y-1.5">
+            {chats.length === 0 && (
+              <div className="p-3 text-xs text-zinc-500">
+                Чаты появятся сразу после добавления группы или учеников.
+              </div>
+            )}
             {chats.map((chat) => {
               const isActive = chat.id === activeChat?.id;
               return (
@@ -145,7 +169,7 @@ export default function MessagesPage() {
           <div className="flex items-center justify-between border-b border-orange-100 px-5 py-3.5 dark:border-zinc-800">
             <div>
               <div className="text-sm font-bold">
-                {activeChat?.name ?? "Загрузка..."}
+                {activeChat?.name ?? "Выберите чат"}
               </div>
               <div className="text-xs text-emerald-600 dark:text-emerald-400">
                 {typingChatId === activeChat?.id ? (
@@ -157,16 +181,21 @@ export default function MessagesPage() {
                       <span className="h-1 w-1 animate-bounce rounded-full bg-orange-500 [animation-delay:300ms]" />
                     </span>
                   </span>
-                ) : activeChat?.online ? (
+                ) : activeChat ? (
                   "В сети"
                 ) : (
-                  "Не в сети"
+                  "—"
                 )}
               </div>
             </div>
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-5">
+            {activeChat && activeChat.messages.length === 0 && (
+              <div className="rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+                Сообщений пока нет — напишите первое сообщение!
+              </div>
+            )}
             {activeChat?.messages.map((m) => (
               <div
                 key={m.id}
@@ -202,14 +231,16 @@ export default function MessagesPage() {
           >
             <input
               type="text"
+              disabled={!activeChat}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Написать сообщение..."
-              className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-4 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-4 py-2.5 text-sm outline-none focus:border-orange-400 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950"
             />
             <button
               type="submit"
-              className="cursor-pointer rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-600"
+              disabled={!activeChat}
+              className="cursor-pointer rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
             >
               Отправить
             </button>
