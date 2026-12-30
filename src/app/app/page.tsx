@@ -28,7 +28,7 @@ interface NewsItem {
 }
 
 export default function PlatformDashboardPage() {
-  const { user } = useUser();
+  const { user, refreshUser } = useUser();
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [news, setNews] = useState<NewsItem[]>([]);
   const [homeworks, setHomeworks] = useState<HomeworkItem[]>([]);
@@ -37,13 +37,22 @@ export default function PlatformDashboardPage() {
     total: 1,
   });
 
+  // Daily prompt challenge state
+  const [dailyHint, setDailyHint] = useState(
+    "Собери короткий промпт: куда отправится робот Коди и какое доброе дело он сделает?"
+  );
+  const [dailyCompleted, setDailyCompleted] = useState(false);
+  const [dailyAnswer, setDailyAnswer] = useState("");
+  const [dailyNotice, setDailyNotice] = useState<string | null>(null);
+
   useEffect(() => {
     Promise.all([
       fetch("/api/lessons").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/homeworks").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/league").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/daily-prompt").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([lessonData, hwData, leagueData]) => {
+      .then(([lessonData, hwData, leagueData, dailyData]) => {
         if (lessonData) {
           setLessons(lessonData.lessons ?? []);
           setNews(lessonData.news ?? []);
@@ -60,9 +69,34 @@ export default function PlatformDashboardPage() {
             total: leagueData.members.length,
           });
         }
+        if (dailyData) {
+          if (dailyData.challenge?.promptHint) {
+            setDailyHint(dailyData.challenge.promptHint);
+          }
+          setDailyCompleted(Boolean(dailyData.completedToday));
+        }
       })
       .catch(() => {});
   }, []);
+
+  const submitDailyPrompt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDailyNotice(null);
+    const res = await fetch("/api/daily-prompt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answer: dailyAnswer }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setDailyNotice(data.error || "Не удалось отправить Промпт дня");
+      return;
+    }
+    setDailyCompleted(true);
+    setDailyAnswer("");
+    setDailyNotice(data.message);
+    await refreshUser();
+  };
 
   const nextLesson =
     lessons.find((l) => l.status === "upcoming") ?? lessons[0];
@@ -151,7 +185,7 @@ export default function PlatformDashboardPage() {
               href="/app/lessons"
               className="rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:text-zinc-200"
             >
-              Открыть конспект
+              Карта уроков (16)
             </Link>
           </div>
         </div>
@@ -180,9 +214,52 @@ export default function PlatformDashboardPage() {
             href="/app/league"
             className="mt-4 inline-block text-xs font-semibold text-orange-500 hover:underline"
           >
-            Смотреть рейтинг и портфолио →
+            Рейтинг, портфолио и витрина →
           </Link>
         </div>
+      </div>
+
+      {/* Daily Prompt Challenge */}
+      <div className="rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50/80 to-indigo-50/60 p-5 dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="rounded-full bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              Промпт дня · +15 XP и +10 CC
+            </span>
+            <p className="mt-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+              {dailyHint}
+            </p>
+          </div>
+          {dailyCompleted && (
+            <span className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+              Выполнено сегодня!
+            </span>
+          )}
+        </div>
+
+        {dailyNotice && (
+          <div className="mt-3 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-orange-700 dark:bg-zinc-950 dark:text-orange-300">
+            {dailyNotice}
+          </div>
+        )}
+
+        {!dailyCompleted && (
+          <form onSubmit={submitDailyPrompt} className="mt-3 flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={dailyAnswer}
+              onChange={(e) => setDailyAnswer(e.target.value)}
+              placeholder="Напиши промпт (Роль + Задача + Стиль)..."
+              className="min-w-[220px] flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+            />
+            <button
+              type="submit"
+              className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+            >
+              Отправить (+15 XP)
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Bottom Grid: Homework + News */}
