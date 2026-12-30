@@ -169,10 +169,11 @@ export default function PlatformDashboardPage() {
           <h2 className="mt-3 text-lg font-bold">
             {nextLesson
               ? `Урок ${nextLesson.number}: ${nextLesson.title}`
-              : "Загрузка ближайшего урока..."}
+              : "Уроки скоро появятся"}
           </h2>
           <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-            {nextLesson?.summary ?? ""}
+            {nextLesson?.summary ??
+              "Преподаватель добавит первый урок и расписание занятий в ближайшее время."}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
@@ -185,7 +186,7 @@ export default function PlatformDashboardPage() {
               href="/app/lessons"
               className="rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:text-zinc-200"
             >
-              Карта уроков (16)
+              Уроки и конспекты ({lessons.length})
             </Link>
           </div>
         </div>
@@ -288,14 +289,20 @@ export default function PlatformDashboardPage() {
 
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <h3 className="font-bold">Лента новостей школы</h3>
-          <ul className="mt-3 space-y-2.5 text-sm text-zinc-600 dark:text-zinc-400">
-            {news.map((item) => (
-              <li key={item.id} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
-                <span>{item.text}</span>
-              </li>
-            ))}
-          </ul>
+          {news.length === 0 ? (
+            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+              Пока нет новостей от преподавателя.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2.5 text-sm text-zinc-600 dark:text-zinc-400">
+              {news.map((item) => (
+                <li key={item.id} className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>
