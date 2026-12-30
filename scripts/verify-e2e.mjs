@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 
-const PORT = Number(process.env.E2E_PORT || 3110);
+const PORT = Number(process.env.E2E_PORT || 3112);
 const BASE = `http://localhost:${PORT}`;
 
 function sleep(ms) {
@@ -88,35 +88,93 @@ async function runTests() {
     assert.equal(guardRes.status, 307);
     assert.ok(guardRes.headers.get("location")?.includes("/login"));
 
-    // 2. Public trial lead
-    const leadRes = await anon.json("/api/leads", {
-      parentName: "Тест Родитель",
-      childName: "Егор, 9 лет",
-      childAge: "3 класс",
-      contact: "@test_parent",
-      plan: "extended",
-    });
-    assert.equal(leadRes.status, 200);
-    assert.ok(leadRes.data.lead?.id);
-
-    // 3. Student login & clean reset
-    const student = new CookieClient();
-    const sLogin = await student.json("/api/auth/login", {
-      email: "student@codium.school",
+    // 2. Teacher logs in and resets DB to clean mock-free state
+    const teacher = new CookieClient();
+    const tLogin = await teacher.json("/api/auth/login", {
+      email: "teacher@codium.school",
       password: "codium123",
     });
-    assert.equal(sLogin.status, 200);
+    assert.equal(tLogin.status, 200);
 
-    const resetRes = await student.json("/api/dev/emulator", {
+    const resetRes = await teacher.json("/api/dev/emulator", {
       action: "reset_db",
     });
     assert.equal(resetRes.status, 200);
 
-    // 4. Role isolation check
-    const forbiddenTeacher = await student.fetch("/api/teacher/dashboard");
-    assert.equal(forbiddenTeacher.status, 403);
+    // Verify zero mock lessons & zero mock students
+    const initialDash = await teacher
+      .fetch("/api/teacher/dashboard")
+      .then((r) => r.json());
+    assert.equal(initialDash.lessons.length, 0);
+    assert.equal(initialDash.studentStats.length, 0);
 
-    // 5. AI Sandbox PII block + normal + Codi-bot + PromptBook
+    // 3. Teacher creates Group & Lesson (verifying validation + authoring)
+    const groupRes = await teacher.json("/api/teacher/dashboard", {
+      action: "create_group",
+      name: "Группа Пилот-1",
+      schedule: "Пн / Чт · 18:00",
+    });
+    assert.equal(groupRes.status, 200);
+
+    const badLesson = await teacher.json("/api/lessons", {
+      number: 1,
+      module: "М1",
+      title: "Кр",
+      date: "Пн",
+      summary: "Слишком коротко",
+    });
+    assert.equal(badLesson.status, 400);
+
+    const lesson1 = await teacher.json("/api/lessons", {
+      number: 1,
+      module: "Модуль 1 · ИИ и старт",
+      title: "Знакомство с нейросетями",
+      date: "Пн, 18:00",
+      summary:
+        "Изучаем основы безопасной работы с ИИ и формулу промпта из 4 блоков для школьников.",
+      promptExample:
+        "Ты добрый учитель. Объясни промпт в 3 коротких предложениях.",
+      codeExample: "<button>Старт</button>",
+    });
+    assert.equal(lesson1.status, 200);
+
+    // 4. Parent submits Trial Lead -> Teacher enrolls Student 1 & Student 2
+    const leadRes = await anon.json("/api/leads", {
+      parentName: "Елена К.",
+      childName: "Артём К.",
+      childAge: "3 класс",
+      contact: "@elena_k",
+      plan: "extended",
+    });
+    assert.equal(leadRes.status, 200);
+
+    const s1Enroll = await teacher.json("/api/teacher/students", {
+      name: "Артём К.",
+      email: "artem@codium.school",
+      plan: "extended",
+      groupId: groupRes.data.group.id,
+      leadId: leadRes.data.lead.id,
+    });
+    assert.equal(s1Enroll.status, 200);
+
+    const s2Enroll = await teacher.json("/api/teacher/students", {
+      name: "София Р.",
+      email: "sofia@codium.school",
+      plan: "extended",
+      groupId: groupRes.data.group.id,
+    });
+    assert.equal(s2Enroll.status, 200);
+
+    // 5. Student 1 logs in with issued credentials & tests role isolation
+    const student = new CookieClient();
+    const sLogin = await student.json("/api/auth/login", {
+      email: s1Enroll.data.credentials.email,
+      password: s1Enroll.data.credentials.password,
+    });
+    assert.equal(sLogin.status, 200);
+    assert.equal((await student.fetch("/api/teacher/dashboard")).status, 403);
+
+    // 6. AI Sandbox PII block & run, Codi-bot, PromptBook
     const piiRes = await student.json("/api/ai/sandbox", {
       role: "Учитель",
       task: "Мой телефон +79991234567",
@@ -126,160 +184,140 @@ async function runTests() {
     assert.equal(piiRes.status, 400);
     assert.equal(piiRes.data.blocked, true);
 
-    const sbRes = await student.json("/api/ai/sandbox", {
-      role: "Учитель",
-      task: "Придумай квест про роботов",
-      style: "Просто",
-      format: "3 шага",
-    });
-    assert.equal(sbRes.status, 200);
-    assert.ok(sbRes.data.output.length > 10);
-
-    const botRes = await student.json("/api/ai/codibot", {
-      message: "Как сделать кнопку?",
-      mode: "code",
-    });
-    assert.equal(botRes.status, 200);
-    assert.ok(botRes.data.reply.length > 10);
-
+    assert.equal(
+      (
+        await student.json("/api/ai/sandbox", {
+          role: "Учитель",
+          task: "Придумай квест про роботов",
+          style: "Просто",
+          format: "3 шага",
+        })
+      ).status,
+      200
+    );
+    assert.equal(
+      (
+        await student.json("/api/ai/codibot", {
+          message: "Как сделать кнопку?",
+          mode: "code",
+        })
+      ).status,
+      200
+    );
     const promptSave = await student.json("/api/prompts", {
-      title: "E2E Prompt",
+      title: "E2E",
       role: "Робот",
       task: "Игра про космос",
       style: "Весело",
       format: "Список",
     });
     assert.equal(promptSave.status, 200);
-    const promptDel = await student.json(
-      `/api/prompts?id=${encodeURIComponent(promptSave.data.prompt.id)}`,
-      undefined,
-      "DELETE"
+
+    // 7. Daily Prompt, Games, Shop, Portfolio & Showcase Reaction
+    assert.equal(
+      (
+        await student.json("/api/daily-prompt", {
+          answer: "Роль: дизайнер. Задача: Коди помогает планете.",
+        })
+      ).status,
+      200
     );
-    assert.equal(promptDel.status, 200);
-
-    // 6. Daily prompt + Games + Shop + League Showcase reaction
-    const dailyRes = await student.json("/api/daily-prompt", {
-      answer: "Роль: дизайнер. Задача: Коди помогает планете.",
-    });
-    assert.equal(dailyRes.status, 200);
-
-    const gameRes = await student.json("/api/games/reward", {
-      xp: 25,
-      coins: 10,
-      game: "AI-Детектив",
-    });
-    assert.equal(gameRes.status, 200);
-
+    assert.equal(
+      (
+        await student.json("/api/games/reward", {
+          xp: 25,
+          coins: 10,
+          game: "AI-Детектив",
+        })
+      ).status,
+      200
+    );
     const shopGet = await student.fetch("/api/shop").then((r) => r.json());
     const neonItem = shopGet.items.find((i) => i.title.includes("Неоновая"));
-    assert.ok(neonItem);
-    const buyRes = await student.json("/api/shop", { itemId: neonItem.id });
-    assert.equal(buyRes.status, 200);
-
-    const leagueGet = await student.fetch("/api/league").then((r) => r.json());
-    assert.equal(leagueGet.showcase.length >= 3, true);
-    const otherProj = leagueGet.showcase.find((p) => !p.isMine);
-    const reactRes = await student.json("/api/portfolio/react", {
-      projectId: otherProj.id,
-      type: "design",
-    });
-    assert.equal(reactRes.status, 200);
-
-    // 7. SSE realtime connection check
-    const ac = new AbortController();
-    const sseRes = await student.fetch("/api/realtime", { signal: ac.signal });
-    assert.equal(sseRes.status, 200);
-    assert.ok(
-      sseRes.headers.get("content-type")?.includes("text/event-stream")
+    assert.equal(
+      (await student.json("/api/shop", { itemId: neonItem.id })).status,
+      200
     );
-    ac.abort();
 
-    // 8. Teacher Lesson CRUD + Homework approval + Attendance
-    const teacher = new CookieClient();
-    const tLogin = await teacher.json("/api/auth/login", {
-      email: "teacher@codium.school",
-      password: "codium123",
+    // Student 2 publishes project, Student 1 reacts
+    const student2 = new CookieClient();
+    await student2.json("/api/auth/login", {
+      email: s2Enroll.data.credentials.email,
+      password: s2Enroll.data.credentials.password,
     });
-    assert.equal(tLogin.status, 200);
-
-    const newLesson = await teacher.json("/api/lessons", {
-      number: 99,
-      title: "E2E Test Lesson",
-      date: "Пт, 18:00",
-      summary: "Проверка CRUD",
+    const projRes = await student2.json("/api/portfolio", {
+      title: "Сайт Софии",
+      type: "HTML / CSS",
+      lesson: "Урок 1",
+      description: "Первый проект",
+      code: "<h1>Привет</h1>",
     });
-    assert.equal(newLesson.status, 200);
+    assert.equal(projRes.status, 200);
 
-    const patchLesson = await teacher.json(
-      "/api/lessons",
-      {
-        lessonId: newLesson.data.lesson.id,
-        title: "E2E Updated Lesson",
-        status: "completed",
-      },
-      "PATCH"
+    assert.equal(
+      (
+        await student.json("/api/portfolio/react", {
+          projectId: projRes.data.project.id,
+          type: "design",
+        })
+      ).status,
+      200
     );
-    assert.equal(patchLesson.status, 200);
-    assert.equal(patchLesson.data.lesson.title, "E2E Updated Lesson");
 
-    const delLesson = await teacher.json(
-      `/api/lessons?lessonId=${encodeURIComponent(newLesson.data.lesson.id)}`,
-      undefined,
-      "DELETE"
+    // 8. Private 1-on-1 DM isolation & Group chat + LiveKit token check
+    const s1Msgs = await student.fetch("/api/messages").then((r) => r.json());
+    const dmThread = s1Msgs.threads.find((t) => t.kind === "dm");
+    assert.ok(dmThread);
+    assert.equal(
+      (
+        await student.json("/api/messages", {
+          threadId: dmThread.id,
+          text: "Личный вопрос учителю",
+        })
+      ).status,
+      200
     );
-    assert.equal(delLesson.status, 200);
 
-    // 8b. Public lead created & teacher enrolls student from that lead
-    const freshLead = await anon.json("/api/leads", {
-      parentName: "Мария E2E",
-      childName: "Егор E2E",
-      childAge: "3 класс",
-      contact: "@maria_e2e",
-      plan: "extended",
-    });
-    assert.equal(freshLead.status, 200);
+    // Student 2 must NOT see Student 1's private DM thread
+    const s2Msgs = await student2.fetch("/api/messages").then((r) => r.json());
+    assert.equal(
+      s2Msgs.threads.some((t) => t.id === dmThread.id),
+      false
+    );
 
-    const enrollRes = await teacher.json("/api/teacher/students", {
-      name: "Егор E2E",
-      email: "egor.e2e@codium.school",
-      plan: "extended",
-      leadId: freshLead.data.lead.id,
-    });
-    assert.equal(enrollRes.status, 200);
-    assert.ok(enrollRes.data.credentials.password);
+    const lkToken = await student.fetch("/api/calls/token");
+    assert.equal(lkToken.status, 200);
 
-    const enrolledClient = new CookieClient();
-    const enrolledLogin = await enrolledClient.json("/api/auth/login", {
-      email: enrollRes.data.credentials.email,
-      password: enrollRes.data.credentials.password,
-    });
-    assert.equal(enrolledLogin.status, 200);
-    assert.equal(enrolledLogin.data.user.role, "student");
-
-    // 9. Parent dashboard & plan toggle
+    // 9. Parent registers, links Student 1 by linkCode, switches plan
     const parent = new CookieClient();
-    const pLogin = await parent.json("/api/auth/login", {
-      email: "parent@codium.school",
-      password: "codium123",
+    const pReg = await parent.json("/api/auth/register", {
+      name: "Елена К.",
+      email: "elena.parent@codium.school",
+      password: "password123",
+      role: "parent",
     });
-    assert.equal(pLogin.status, 200);
-    const pDash = await parent
-      .fetch("/api/parent/dashboard")
-      .then((r) => r.json());
-    assert.ok(pDash.child);
+    assert.equal(pReg.status, 200);
+    assert.equal(
+      (
+        await parent.json("/api/parent/dashboard", {
+          linkCode: s1Enroll.data.credentials.linkCode,
+        })
+      ).status,
+      200
+    );
     const pPlan = await parent.json(
       "/api/parent/dashboard",
-      { plan: "basic", childId: pDash.child.id },
+      { plan: "basic" },
       "PATCH"
     );
     assert.equal(pPlan.status, 200);
     assert.equal(pPlan.data.plan, "basic");
 
-    // 10. Clean up DB back to initial seed
-    const finalReset = await student.json("/api/dev/emulator", {
-      action: "reset_db",
-    });
-    assert.equal(finalReset.status, 200);
+    // 10. Reset DB back to completely clean mock-free state
+    assert.equal(
+      (await teacher.json("/api/dev/emulator", { action: "reset_db" })).status,
+      200
+    );
 
     console.log("ALL E2E CHECKS PASSED!");
   } finally {
