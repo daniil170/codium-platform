@@ -3,6 +3,11 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useUser } from "@/components/UserProvider";
+import {
+  buildCombinedSrcDoc,
+  CODE_TEMPLATES,
+  CodeEditorPanel,
+} from "@/components/CodeEditorPanel";
 
 type WorkspaceMode = "sandbox" | "code" | "codibot";
 type BotRole = "code" | "prompt" | "school";
@@ -22,50 +27,6 @@ interface SavedPromptItem {
   styleBlock: string;
   formatBlock: string;
 }
-
-const CODE_TEMPLATES = [
-  {
-    id: "card",
-    label: "Сайт-визитка",
-    code: `<div style="font-family:sans-serif;padding:24px;text-align:center;background:#fff7ed;border-radius:16px;">
-  <h2 style="color:#f97316;margin:0 0 8px;">Привет! Я юный разработчик</h2>
-  <p style="color:#52525b;">Люблю космос, роботов и создавать сайты.</p>
-  <button onclick="alert('Добро пожаловать на мой сайт!')" style="background:#f97316;color:#fff;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;font-weight:bold;">
-    Поздороваться
-  </button>
-</div>`,
-  },
-  {
-    id: "clicker",
-    label: "Мини-кликер",
-    code: `<div style="font-family:sans-serif;padding:24px;text-align:center;">
-  <h2 style="color:#6366f1;">Кликер звёзд</h2>
-  <p id="score" style="font-size:24px;font-weight:bold;">Очки: 0</p>
-  <button onclick="window.pts=(window.pts||0)+1;document.getElementById('score').textContent='Очки: '+window.pts;" style="background:#6366f1;color:#fff;border:none;padding:12px 22px;border-radius:12px;cursor:pointer;font-weight:bold;">
-    Поймать звезду ⭐
-  </button>
-</div>`,
-  },
-  {
-    id: "quiz",
-    label: "Космо-квиз",
-    code: `<div style="font-family:sans-serif;padding:24px;background:#0f172a;color:#fff;border-radius:16px;text-align:center;">
-  <h3>Вопрос: какая планета красная?</h3>
-  <button onclick="this.textContent='Верно! Это Марс! 🚀';this.style.background='#10b981'" style="margin:6px;padding:10px 16px;border-radius:10px;border:none;background:#f97316;color:#fff;cursor:pointer;">Марс</button>
-  <button onclick="this.textContent='Подумай ещё!'" style="margin:6px;padding:10px 16px;border-radius:10px;border:none;background:#334155;color:#fff;cursor:pointer;">Венера</button>
-</div>`,
-  },
-  {
-    id: "comic",
-    label: "Комикс-сцена",
-    code: `<div style="font-family:sans-serif;padding:20px;border:3px solid #f97316;border-radius:16px;background:#fffbeb;">
-  <div style="font-size:12px;font-weight:bold;color:#ea580c;">СЦЕНА 1 · ОРБИТА</div>
-  <h3 style="margin:6px 0;">Робот Коди нашёл сигнал!</h3>
-  <p>«Бип-буп! Кто-то просит помощи на Луне!»</p>
-  <button onclick="alert('Коди включает ракетный двигатель!')" style="background:#f97316;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;">Полететь →</button>
-</div>`,
-  },
-];
 
 function WorkspaceContent() {
   const searchParams = useSearchParams();
@@ -98,9 +59,15 @@ function WorkspaceContent() {
   const [savedPrompts, setSavedPrompts] = useState<SavedPromptItem[]>([]);
   const [promptTitle, setPromptTitle] = useState("");
 
-  // Code Editor state
+  // 3-File Code Editor state
   const [htmlCode, setHtmlCode] = useState(
-    initialCodeParam || CODE_TEMPLATES[0].code
+    initialCodeParam || CODE_TEMPLATES[0].html
+  );
+  const [cssCode, setCssCode] = useState(
+    initialCodeParam ? "body {\n  font-family: sans-serif;\n  padding: 20px;\n}" : CODE_TEMPLATES[0].css
+  );
+  const [jsCode, setJsCode] = useState(
+    initialCodeParam ? "// Напиши свой JavaScript здесь\n" : CODE_TEMPLATES[0].js
   );
 
   // Codi-bot Socratic state
@@ -247,13 +214,14 @@ function WorkspaceContent() {
     if (!selectedHwId) return;
     setStatusNotice(null);
     const submissionText = `Роль: ${role}. Задача: ${task}. Стиль: ${style}. Формат: ${format}.`;
+    const combinedCode = buildCombinedSrcDoc(htmlCode, cssCode, jsCode);
     const res = await fetch("/api/homeworks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         homeworkId: selectedHwId,
         submissionText,
-        submissionCode: htmlCode,
+        submissionCode: combinedCode,
       }),
     });
     const data = await res.json();
@@ -272,6 +240,7 @@ function WorkspaceContent() {
   const publishToPortfolio = async () => {
     const title = projectTitle.trim() || "Мой интерактивный проект";
     setStatusNotice(null);
+    const combinedCode = buildCombinedSrcDoc(htmlCode, cssCode, jsCode);
     const res = await fetch("/api/portfolio", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -280,7 +249,7 @@ function WorkspaceContent() {
         type: mode === "code" ? "HTML / CSS / JS" : "AI-промпт",
         lesson: "Песочница",
         description: task || "Проект создан в рабочем пространстве Codium.",
-        code: htmlCode,
+        code: combinedCode,
       }),
     });
     const data = await res.json();
@@ -458,49 +427,19 @@ function WorkspaceContent() {
       )}
 
       {mode === "code" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-500">
-              Стартовые шаблоны:
-            </span>
-            {CODE_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => setHtmlCode(tpl.code)}
-                className="cursor-pointer rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-              >
-                {tpl.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-              <div className="mb-2 text-xs font-semibold text-orange-400">
-                HTML / CSS / JS
-              </div>
-              <textarea
-                value={htmlCode}
-                onChange={(e) => setHtmlCode(e.target.value)}
-                rows={12}
-                className="w-full resize-none bg-transparent font-mono text-xs leading-relaxed text-zinc-100 outline-none"
-              />
-            </div>
-
-            <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="border-b border-orange-100 px-4 py-2.5 text-xs font-semibold text-zinc-500 dark:border-zinc-800">
-                Изолированное превью (sandbox)
-              </div>
-              <iframe
-                title="Code Preview"
-                sandbox="allow-scripts"
-                srcDoc={htmlCode}
-                className="h-72 w-full bg-white"
-              />
-            </div>
-          </div>
-        </div>
+        <CodeEditorPanel
+          htmlCode={htmlCode}
+          cssCode={cssCode}
+          jsCode={jsCode}
+          onChangeHtml={setHtmlCode}
+          onChangeCss={setCssCode}
+          onChangeJs={setJsCode}
+          onApplyTemplate={(tpl) => {
+            setHtmlCode(tpl.html);
+            setCssCode(tpl.css);
+            setJsCode(tpl.js);
+          }}
+        />
       )}
 
       {mode === "codibot" && (
