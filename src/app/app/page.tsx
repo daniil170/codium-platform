@@ -1,18 +1,114 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LESSONS, LEAGUE_MEMBERS } from "@/lib/platform-data";
+import { useUser } from "@/components/UserProvider";
+
+interface LessonItem {
+  id: string;
+  number: number;
+  module: string;
+  title: string;
+  date: string;
+  status: string;
+  summary: string;
+}
+
+interface HomeworkItem {
+  id: string;
+  lessonNumber: number;
+  title: string;
+  status: string;
+  xp: number;
+}
+
+interface NewsItem {
+  id: string;
+  text: string;
+}
 
 export default function PlatformDashboardPage() {
-  const nextLesson = LESSONS[1];
+  const { user } = useUser();
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [homeworks, setHomeworks] = useState<HomeworkItem[]>([]);
+  const [leagueInfo, setLeagueInfo] = useState<{ rank: number; total: number }>({
+    rank: 1,
+    total: 1,
+  });
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/lessons").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/homeworks").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/league").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([lessonData, hwData, leagueData]) => {
+        if (lessonData) {
+          setLessons(lessonData.lessons ?? []);
+          setNews(lessonData.news ?? []);
+        }
+        if (hwData) {
+          setHomeworks(hwData.homeworks ?? []);
+        }
+        if (leagueData?.members) {
+          const me = leagueData.members.find(
+            (m: { isMe?: boolean; rank: number }) => m.isMe
+          );
+          setLeagueInfo({
+            rank: me?.rank ?? 1,
+            total: leagueData.members.length,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const nextLesson =
+    lessons.find((l) => l.status === "upcoming") ?? lessons[0];
+  const activeHomework =
+    homeworks.find((h) => h.status !== "approved") ?? homeworks[0];
+
+  const hwBadge = (status?: string) => {
+    if (status === "approved")
+      return {
+        text: "Принято",
+        cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+      };
+    if (status === "review")
+      return {
+        text: "На проверке",
+        cls: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+      };
+    if (status === "needs_revision")
+      return {
+        text: "На доработку",
+        cls: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+      };
+    return {
+      text: "Нужно сделать",
+      cls: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+    };
+  };
+
+  const badge = hwBadge(activeHomework?.status);
+  const xpProgress = Math.min(100, Math.round(((user?.xp ?? 0) % 500) / 5));
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Привет, Артём
+            Привет, {user?.name ?? "Ученик"}
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Группа Пилот-1 · 8-недельный трек «ИИ и первый код»
+            {user?.group?.name ?? "Группа Пилот-1"} ·{" "}
+            {user?.group?.schedule ?? "8-недельный трек «ИИ и первый код»"}
+            {user?.linkCode && (
+              <span className="ml-2 font-mono text-xs text-orange-500">
+                · Код для родителя: {user.linkCode}
+              </span>
+            )}
           </p>
         </div>
 
@@ -30,17 +126,19 @@ export default function PlatformDashboardPage() {
         <div className="rounded-2xl border border-orange-200 bg-white p-5 md:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-400">
-              Ближайший созвон · {nextLesson.date}
+              Ближайший созвон · {nextLesson?.date ?? "Скоро"}
             </span>
             <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
               Комната готова
             </span>
           </div>
           <h2 className="mt-3 text-lg font-bold">
-            Урок {nextLesson.number}: {nextLesson.title}
+            {nextLesson
+              ? `Урок ${nextLesson.number}: ${nextLesson.title}`
+              : "Загрузка ближайшего урока..."}
           </h2>
           <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-            {nextLesson.summary}
+            {nextLesson?.summary ?? ""}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
@@ -63,12 +161,20 @@ export default function PlatformDashboardPage() {
           <span className="text-xs font-semibold text-orange-500">
             Лига «Бронзовые роботы»
           </span>
-          <div className="mt-2 text-3xl font-extrabold">340 XP</div>
+          <div className="mt-2 flex items-baseline gap-3">
+            <span className="text-3xl font-extrabold">{user?.xp ?? 0} XP</span>
+            <span className="text-sm font-bold text-indigo-500">
+              {user?.coins ?? 0} CC
+            </span>
+          </div>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            3 место из {LEAGUE_MEMBERS.length} в вашей мини-лиге
+            {leagueInfo.rank} место из {leagueInfo.total} в вашей мини-лиге
           </p>
           <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-orange-100 dark:bg-zinc-800">
-            <div className="h-full w-3/4 rounded-full bg-orange-500" />
+            <div
+              className="h-full rounded-full bg-orange-500 transition-all"
+              style={{ width: `${Math.max(10, xpProgress)}%` }}
+            />
           </div>
           <Link
             href="/app/league"
@@ -84,12 +190,16 @@ export default function PlatformDashboardPage() {
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">Текущее домашнее задание</h3>
-            <span className="rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-              На проверке
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}
+            >
+              {badge.text}
             </span>
           </div>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Урок 1: Собери промпт из 4 блоков для своей идеи сайта (+100 XP)
+            {activeHomework
+              ? `Урок ${activeHomework.lessonNumber}: ${activeHomework.title} (+${activeHomework.xp} XP)`
+              : "Все задания выполнены!"}
           </p>
           <Link
             href="/app/workspace"
@@ -102,14 +212,12 @@ export default function PlatformDashboardPage() {
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <h3 className="font-bold">Лента новостей школы</h3>
           <ul className="mt-3 space-y-2.5 text-sm text-zinc-600 dark:text-zinc-400">
-            <li className="flex items-start gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
-              <span>Запущена встроенная видеосвязь и мессенджер внутри платформы.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
-              <span>Промпт дня: придумай квест про роботов за +15 XP.</span>
-            </li>
+            {news.map((item) => (
+              <li key={item.id} className="flex items-start gap-2">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+                <span>{item.text}</span>
+              </li>
+            ))}
           </ul>
         </div>
       </div>

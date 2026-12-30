@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUser } from "@/components/UserProvider";
 
 const BUG_QUIZ = [
   {
@@ -13,6 +14,7 @@ const BUG_QUIZ = [
     ],
     correct: 0,
     xp: 25,
+    coins: 10,
   },
   {
     code: `color: #ff0000; font-size 16px;`,
@@ -24,24 +26,59 @@ const BUG_QUIZ = [
     ],
     correct: 0,
     xp: 25,
+    coins: 10,
+  },
+  {
+    code: `<h1>Привет, мир!<h2>`,
+    question: "Что не так с закрывающим тегом заголовка?",
+    options: [
+      "Открыт <h1>, а закрыть нужно </h1> (без слэша и другим уровнем)",
+      "Внутри h1 нельзя ставить запятую",
+      "Заголовки работают только в CSS",
+    ],
+    correct: 0,
+    xp: 30,
+    coins: 15,
   },
 ];
 
 export default function GamesPage() {
-  const [xp, setXp] = useState(340);
+  const { user, refreshUser } = useUser();
   const [step, setStep] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const current = BUG_QUIZ[step % BUG_QUIZ.length];
 
-  const answer = (idx: number) => {
+  const answer = async (idx: number) => {
+    if (busy) return;
     if (idx === current.correct) {
-      setXp((prev) => prev + current.xp);
-      setFeedback(`Верно! +${current.xp} XP начислено в лигу.`);
-      setTimeout(() => {
-        setFeedback(null);
-        setStep((s) => s + 1);
-      }, 1100);
+      setBusy(true);
+      try {
+        const res = await fetch("/api/games/reward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            xp: current.xp,
+            coins: current.coins,
+            game: "Найди баг",
+          }),
+        });
+        if (res.ok) {
+          await refreshUser();
+          setFeedback(
+            `Верно! +${current.xp} XP и +${current.coins} CC начислено в профиль.`
+          );
+        } else {
+          setFeedback(`Верно! (+${current.xp} XP)`);
+        }
+      } finally {
+        setTimeout(() => {
+          setFeedback(null);
+          setStep((s) => s + 1);
+          setBusy(false);
+        }, 1100);
+      }
     } else {
       setFeedback("Почти! Попробуй ещё раз — посмотри внимательно на символы.");
     }
@@ -55,12 +92,14 @@ export default function GamesPage() {
             Игры и геймификация
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Мини-игры на поиск багов и промпты — зарабатывай XP для своей лиги.
+            Мини-игры на поиск багов и промпты — зарабатывай XP и Кодикоины.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-orange-200 bg-white px-4 py-2 text-sm font-extrabold text-orange-500 dark:border-zinc-800 dark:bg-zinc-900">
-          Ваш баланс: {xp} XP
+        <div className="flex items-center gap-2 rounded-2xl border border-orange-200 bg-white px-4 py-2 text-sm font-extrabold dark:border-zinc-800 dark:bg-zinc-900">
+          <span className="text-orange-500">{user?.xp ?? 0} XP</span>
+          <span className="text-zinc-300">|</span>
+          <span className="text-indigo-500">{user?.coins ?? 0} CC</span>
         </div>
       </div>
 
@@ -86,8 +125,9 @@ export default function GamesPage() {
             <button
               key={opt}
               type="button"
+              disabled={busy}
               onClick={() => answer(idx)}
-              className="cursor-pointer rounded-2xl border border-orange-200 bg-[#FFFBF7] p-4 text-left text-sm font-semibold transition hover:border-orange-500 dark:border-zinc-800 dark:bg-zinc-950"
+              className="cursor-pointer rounded-2xl border border-orange-200 bg-[#FFFBF7] p-4 text-left text-sm font-semibold transition hover:border-orange-500 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-950"
             >
               {opt}
             </button>

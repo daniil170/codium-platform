@@ -1,60 +1,63 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useUser } from "@/components/UserProvider";
 
 interface ShopItem {
   id: string;
-  category: "Ачивка" | "Кастомизация" | "Бонус";
+  category: string;
   title: string;
   desc: string;
   price: number;
+  isConsumable: boolean;
 }
 
-const SHOP_ITEMS: ShopItem[] = [
-  {
-    id: "s1",
-    category: "Ачивка",
-    title: "Бейдж «Охотник за багами»",
-    desc: "Редкий значок в профиль и таблицу лиги.",
-    price: 50,
-  },
-  {
-    id: "s2",
-    category: "Кастомизация",
-    title: "Неоновая рамка аватара",
-    desc: "Светящаяся оранжево-индиго рамка вокруг вашего робота.",
-    price: 80,
-  },
-  {
-    id: "s3",
-    category: "Кастомизация",
-    title: "Тема «Кибер-ночь»",
-    desc: "Эксклюзивный акцентный стиль для рабочего пространства.",
-    price: 120,
-  },
-  {
-    id: "s4",
-    category: "Бонус",
-    title: "+10 запросов к Коди-боту",
-    desc: "Дополнительный дневной лимит на подсказки AI-репетитора.",
-    price: 40,
-  },
-];
-
 export default function ShopPage() {
-  const [coins, setCoins] = useState(150);
+  const { refreshUser } = useUser();
+  const [coins, setCoins] = useState(0);
+  const [items, setItems] = useState<ShopItem[]>([]);
   const [owned, setOwned] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [buyingId, setBuyingId] = useState<string | null>(null);
 
-  const buyItem = (item: ShopItem) => {
-    if (owned.includes(item.id)) return;
-    if (coins < item.price) {
-      setNotice("Недостаточно Кодикоинов. Заработай их в играх и за домашки!");
-      return;
+  useEffect(() => {
+    fetch("/api/shop")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setCoins(data.coins ?? 0);
+          setItems(data.items ?? []);
+          setOwned(data.ownedIds ?? []);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const buyItem = async (item: ShopItem) => {
+    if (!item.isConsumable && owned.includes(item.id)) return;
+    setBuyingId(item.id);
+    setNotice(null);
+
+    try {
+      const res = await fetch("/api/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || "Не удалось купить предмет");
+        return;
+      }
+      setCoins(data.coins);
+      if (!item.isConsumable) {
+        setOwned((prev) => [...prev, item.id]);
+      }
+      setNotice(`Куплено: ${item.title}`);
+      await refreshUser();
+    } finally {
+      setBuyingId(null);
     }
-    setCoins((c) => c - item.price);
-    setOwned((prev) => [...prev, item.id]);
-    setNotice(`Куплено: ${item.title}`);
   };
 
   return (
@@ -81,8 +84,8 @@ export default function ShopPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {SHOP_ITEMS.map((item) => {
-          const isOwned = owned.includes(item.id);
+        {items.map((item) => {
+          const isOwned = !item.isConsumable && owned.includes(item.id);
           return (
             <div
               key={item.id}
@@ -104,15 +107,19 @@ export default function ShopPage() {
                 </span>
                 <button
                   type="button"
-                  disabled={isOwned}
+                  disabled={isOwned || buyingId === item.id}
                   onClick={() => buyItem(item)}
                   className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
                     isOwned
                       ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : "bg-orange-500 text-white hover:bg-orange-600"
+                      : "bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-60"
                   }`}
                 >
-                  {isOwned ? "Куплено" : "Купить"}
+                  {isOwned
+                    ? "Куплено"
+                    : buyingId === item.id
+                    ? "Покупка..."
+                    : "Купить"}
                 </button>
               </div>
             </div>

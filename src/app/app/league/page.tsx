@@ -1,6 +1,40 @@
-import { LEAGUE_MEMBERS, PORTFOLIO_PROJECTS } from "@/lib/platform-data";
+"use client";
+
+import { useEffect, useState } from "react";
+
+interface LeagueMember {
+  rank: number;
+  id: string;
+  name: string;
+  xp: number;
+  badges: number;
+  isMe?: boolean;
+}
+
+interface PortfolioProject {
+  id: string;
+  title: string;
+  type: string;
+  lesson: string;
+  description: string;
+}
 
 export default function LeaguePage() {
+  const [members, setMembers] = useState<LeagueMember[]>([]);
+  const [projects, setProjects] = useState<PortfolioProject[]>([]);
+
+  useEffect(() => {
+    fetch("/api/league")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setMembers(data.members ?? []);
+          setProjects(data.projects ?? []);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <div className="space-y-6">
       <div>
@@ -17,9 +51,9 @@ export default function LeaguePage() {
         <div className="rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="font-bold">Рейтинг мини-лиги</h2>
           <div className="mt-4 space-y-2.5">
-            {LEAGUE_MEMBERS.map((m) => (
+            {members.map((m) => (
               <div
-                key={m.rank}
+                key={m.id}
                 className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
                   m.isMe
                     ? "border-orange-500 bg-orange-50/70 font-bold dark:bg-orange-500/10"
@@ -47,8 +81,8 @@ export default function LeaguePage() {
 
         {/* Portfolio */}
         <div className="space-y-4 lg:col-span-5">
-          <h2 className="font-bold">Моё портфолио</h2>
-          {PORTFOLIO_PROJECTS.map((proj) => (
+          <h2 className="font-bold">Моё портфолио ({projects.length})</h2>
+          {projects.map((proj) => (
             <div
               key={proj.id}
               className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"

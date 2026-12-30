@@ -1,0 +1,149 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
+  }
+
+  if (user.role === "teacher") {
+    const homeworks = await prisma.homework.findMany({
+      include: {
+        student: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: [{ status: "asc" }, { lessonNumber: "asc" }],
+    });
+    return NextResponse.json({ homeworks });
+  }
+
+  const targetStudentId =
+    user.role === "parent" && user.children && user.children.length > 0
+      ? user.children[0].id
+      : user.id;
+
+  const homeworks = await prisma.homework.findMany({
+    where: { studentId: targetStudentId },
+    orderBy: { lessonNumber: "asc" },
+  });
+
+  return NextResponse.json({ homeworks });
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "student") {
+    return NextResponse.json(
+      { error: "Сдавать домашнее задание может только ученик" },
+      { status: 403 }
+    );
+  }
+
+  const body = await req.json();
+  const homeworkId = String(body?.homeworkId ?? "");
+  const submissionText = String(body?.submissionText ?? "").trim();
+  const submissionCode = String(body?.submissionCode ?? "");
+
+  if (!homeworkId || (!submissionText && !submissionCode.trim())) {
+    return NextResponse.json(
+      { error: "Заполните решение перед отправкой" },
+      { status: 400 }
+    );
+  }
+
+  const existing = await prisma.homework.findFirst({
+    where: { id: homeworkId, studentId: user.id },
+  });
+
+  if (!existing) {
+    return NextResponse.json({ error: "Задание не найдено" }, { status: 404 });
+  }
+
+  const [updated] = await prisma.$transaction([
+    prisma.homework.update({
+      where: { id: existing.id },
+      data: {
+        submissionText,
+        submissionCode,
+        status: "review",
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId: user.id,
+        text: `Отправлена домашка по Уроку ${existing.lessonNumber} (на проверке)`,
+      },
+    }),
+  ]);
+
+  return NextResponse.json({ homework: updated });
+}
+
+export async function PATCH(req: Request) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json(
+      { error: "Проверять задания может только преподаватель" },
+      { status: 403 }
+    );
+  }
+
+  const body = await req.json();
+  const homeworkId = String(body?.homeworkId ?? "");
+  const action = String(body?.action ?? "approve"); // "approve" | "revision"
+  const teacherComment = String(body?.teacherComment ?? "").trim();
+  const bonusXp = Number(body?.bonusXp ?? 0) || 0;
+
+  const hw = await prisma.homework.findUnique({ where: { id: homeworkId } });
+  if (!hw) {
+    return NextResponse.json({ error: "Задание не найдено" }, { status: 404 });
+  }
+
+  if (action === "revision") {
+    const [updated] = await prisma.$transaction([
+      prisma.homework.update({
+        where: { id: hw.id },
+        data: { status: "needs_revision", teacherComment },
+      }),
+      prisma.activityLog.create({
+        data: {
+          userId: hw.studentId,
+          text: `Урок ${hw.lessonNumber}: отправлено на доработку (${teacherComment || "см. комментарий"})`,
+        },
+      }),
+    ]);
+    return NextResponse.json({ homework: updated });
+  }
+
+  if (hw.status === "approved") {
+    return NextResponse.json({ homework: hw });
+  }
+
+  const totalXp = hw.xp + Math.max(0, Math.min(bonusXp, 50));
+  const totalCoins = hw.coinsReward;
+
+  const [updated] = await prisma.$transaction([
+    prisma.homework.update({
+      where: { id: hw.id },
+      data: { status: "approved", teacherComment },
+    }),
+    prisma.user.update({
+      where: { id: hw.studentId },
+      data: {
+        xp: { increment: totalXp },
+        coins: { increment: totalCoins },
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId: hw.studentId,
+        text: `Принята домашка по Уроку ${hw.lessonNumber} (+${totalXp} XP, +${totalCoins} CC)`,
+        xpDelta: totalXp,
+        coinsDelta: totalCoins,
+      },
+    }),
+  ]);
+
+  return NextResponse.json({ homework: updated });
+}

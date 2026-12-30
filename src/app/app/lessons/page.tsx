@@ -1,7 +1,52 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LESSONS } from "@/lib/platform-data";
+import { useUser } from "@/components/UserProvider";
+
+interface Lesson {
+  id: string;
+  number: number;
+  module: string;
+  title: string;
+  date: string;
+  status: string;
+  summary: string;
+  promptExample: string;
+  codeExample: string;
+  zoomUrl: string | null;
+}
 
 export default function LessonsPage() {
+  const { user, refreshUser } = useUser();
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/lessons")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.lessons) setLessons(data.lessons);
+      })
+      .catch(() => {});
+  }, []);
+
+  const markRead = async (lessonId: string) => {
+    setNotice(null);
+    const res = await fetch("/api/lessons", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lessonId }),
+    });
+    const data = await res.json();
+    if (data?.awarded) {
+      setNotice(`Конспект изучен! Начислено +${data.xp} XP и +${data.coins} CC.`);
+      await refreshUser();
+    } else {
+      setNotice("Этот конспект уже отмечен как изученный.");
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -13,8 +58,14 @@ export default function LessonsPage() {
         </p>
       </div>
 
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+          {notice}
+        </div>
+      )}
+
       <div className="space-y-5">
-        {LESSONS.map((lesson) => (
+        {lessons.map((lesson) => (
           <div
             key={lesson.id}
             className="rounded-2xl border border-orange-100 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
@@ -30,7 +81,9 @@ export default function LessonsPage() {
                     : "bg-orange-500/10 text-orange-600 dark:text-orange-400"
                 }`}
               >
-                {lesson.status === "completed" ? "Пройден (+20 XP)" : `Скоро · ${lesson.date}`}
+                {lesson.status === "completed"
+                  ? "Пройден (+20 XP)"
+                  : `Скоро · ${lesson.date}`}
               </span>
             </div>
 
@@ -64,11 +117,20 @@ export default function LessonsPage() {
               >
                 Попробовать в песочнице
               </Link>
+              {user?.role === "student" && (
+                <button
+                  type="button"
+                  onClick={() => markRead(lesson.id)}
+                  className="cursor-pointer rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:text-zinc-200"
+                >
+                  Отметить прочитанным (+20 XP)
+                </button>
+              )}
               <Link
                 href="/app/calls"
                 className="rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:text-zinc-200"
               >
-                Запись созвона
+                Видеокомната урока
               </Link>
             </div>
           </div>
