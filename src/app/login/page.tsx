@@ -112,7 +112,7 @@ function LoginForm() {
         <div className="text-center text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
           Быстрый демо-вход (пароль: codium123)
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
           {[
             { label: "Ученик", email: "student@codium.school" },
             { label: "Преподаватель", email: "teacher@codium.school" },

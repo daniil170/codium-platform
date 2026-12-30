@@ -158,7 +158,7 @@ export default function PlatformDashboardPage() {
       <div className="grid gap-5 md:grid-cols-3">
         {/* Next Call */}
         <div className="rounded-2xl border border-orange-200 bg-white p-5 md:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-400">
               Ближайший созвон · {nextLesson?.date ?? "Скоро"}
             </span>
@@ -265,7 +265,7 @@ export default function PlatformDashboardPage() {
       {/* Bottom Grid: Homework + News */}
       <div className="grid gap-5 md:grid-cols-2">
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-bold">Текущее домашнее задание</h3>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}
