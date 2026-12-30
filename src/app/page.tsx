@@ -8,6 +8,7 @@ import { RobotIcon } from "@/components/RobotIcon";
 import { HeroPreviewWidget } from "@/components/HeroPreviewWidget";
 import { TeamSection } from "@/components/TeamSection";
 import { IntroSplash } from "@/components/IntroSplash";
+import { TrialSignupSection } from "@/components/TrialSignupSection";
 
 export default function Home() {
   const [dark, setDark] = useState(false);
@@ -36,6 +37,7 @@ export default function Home() {
               <a href="#about" className="hover:text-orange-500">О нас</a>
               <a href="#programs" className="hover:text-orange-500">Программы</a>
               <a href="#team" className="hover:text-orange-500">Команда</a>
+              <a href="#signup" className="hover:text-orange-500">Записаться</a>
             </nav>
 
             <div className="flex items-center gap-3">
@@ -126,6 +128,8 @@ export default function Home() {
           </p>
           <TeamSection />
         </section>
+
+        <TrialSignupSection />
 
         {/* Footer */}
         <footer className="relative z-10 border-t border-orange-100 bg-[#FFFBF7]/90 py-10 text-sm text-zinc-500 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-400">
