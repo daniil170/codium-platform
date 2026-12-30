@@ -10,43 +10,32 @@ import type { UserRole } from "@/lib/auth";
 const SHOW_EMULATORS =
   process.env.NEXT_PUBLIC_ENABLE_LOCAL_EMULATORS !== "false";
 
-const NAV_ITEMS: Array<{
-  href: string;
-  label: string;
-  roles: UserRole[];
-}> = [
-  { href: "/app", label: "Дашборд", roles: ["student"] },
-  { href: "/app/calls", label: "Видеозвонки", roles: ["student", "teacher"] },
-  {
-    href: "/app/messages",
-    label: "Мессенджер",
-    roles: ["student", "teacher", "parent"],
-  },
-  {
-    href: "/app/lessons",
-    label: "Уроки и конспекты",
-    roles: ["student", "teacher"],
-  },
-  {
-    href: "/app/workspace",
-    label: "Песочница & Код",
-    roles: ["student", "teacher"],
-  },
-  { href: "/app/games", label: "Игры и XP", roles: ["student"] },
-  { href: "/app/shop", label: "Магазин", roles: ["student"] },
-  { href: "/app/league", label: "Лига и портфолио", roles: ["student"] },
-  { href: "/app/teacher", label: "Дашборд", roles: ["teacher"] },
-  { href: "/app/parent", label: "Дашборд", roles: ["parent"] },
-  ...(SHOW_EMULATORS
-    ? [
-        {
-          href: "/app/emulator",
-          label: "Эмуляторы (Dev)",
-          roles: ["teacher"] as UserRole[],
-        },
-      ]
-    : []),
-];
+const NAV_BY_ROLE: Record<UserRole, Array<{ href: string; label: string }>> = {
+  teacher: [
+    { href: "/app/teacher", label: "Дашборд" },
+    { href: "/app/lessons", label: "Уроки и конспекты" },
+    { href: "/app/calls", label: "Видеозвонки" },
+    { href: "/app/messages", label: "Мессенджер" },
+    { href: "/app/workspace", label: "Песочница & Код" },
+    ...(SHOW_EMULATORS
+      ? [{ href: "/app/emulator", label: "Эмуляторы (Dev)" }]
+      : []),
+  ],
+  student: [
+    { href: "/app", label: "Дашборд" },
+    { href: "/app/lessons", label: "Уроки и конспекты" },
+    { href: "/app/calls", label: "Видеозвонки" },
+    { href: "/app/messages", label: "Мессенджер" },
+    { href: "/app/workspace", label: "Песочница & Код" },
+    { href: "/app/games", label: "Игры и XP" },
+    { href: "/app/shop", label: "Магазин" },
+    { href: "/app/league", label: "Лига и портфолио" },
+  ],
+  parent: [
+    { href: "/app/parent", label: "Дашборд" },
+    { href: "/app/messages", label: "Мессенджер" },
+  ],
+};
 
 const ROLE_LABELS: Record<UserRole, string> = {
   student: "Ученик",
@@ -65,7 +54,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   const hasNeonFrame = owned.includes("Неоновая рамка аватара");
   const hasCyberNight = owned.includes("Тема «Кибер-ночь»");
   const hasBugBadge = owned.includes("Бейдж «Охотник за багами»");
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(role));
+  const visibleNav = NAV_BY_ROLE[role];
 
   return (
     <div className={dark ? "dark" : ""}>
