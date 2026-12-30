@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 interface GroupItem {
   id: string;
@@ -80,28 +81,11 @@ export default function TeacherPage() {
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupSchedule, setNewGroupSchedule] = useState("Вт / Пт · 17:00");
   const [comments, setComments] = useState<Record<string, string>>({});
-
-  // Lesson & News creation state
-  const [lessonNumber, setLessonNumber] = useState("1");
-  const [lessonModule, setLessonModule] = useState("Модуль 1 · Знакомство с ИИ");
-  const [lessonTitle, setLessonTitle] = useState("");
-  const [lessonDate, setLessonDate] = useState("Пн, 18:00");
-  const [lessonSummary, setLessonSummary] = useState("");
-  const [lessonPrompt, setLessonPrompt] = useState("");
-  const [lessonCode, setLessonCode] = useState("");
-  const [lessonZoomUrl, setLessonZoomUrl] = useState("");
-  const [lessonHwTitle, setLessonHwTitle] = useState("");
-  const [lessonHwXp, setLessonHwXp] = useState("100");
   const [newsText, setNewsText] = useState("");
 
   // Attendance quick mark
   const [attLessonId, setAttLessonId] = useState("");
   const [attStudentId, setAttStudentId] = useState("");
-  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editSummary, setEditSummary] = useState("");
-  const [editZoomUrl, setEditZoomUrl] = useState("");
 
   // Student enrollment from lead or manual
   const [enrollName, setEnrollName] = useState("");
@@ -216,91 +200,6 @@ export default function TeacherPage() {
     });
     if (res.ok) {
       setNotice("Статус заявки обновлён!");
-      await loadDashboard();
-    }
-  };
-
-  const createLesson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setNotice(null);
-    const res = await fetch("/api/lessons", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        number: Number(lessonNumber) || 1,
-        module: lessonModule.trim(),
-        title: lessonTitle.trim(),
-        date: lessonDate.trim(),
-        summary: lessonSummary.trim(),
-        promptExample: lessonPrompt.trim(),
-        codeExample: lessonCode,
-        zoomUrl: lessonZoomUrl.trim(),
-        homeworkTitle: lessonHwTitle.trim(),
-        homeworkXp: Number(lessonHwXp) || 100,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotice(data.error || "Проверьте формат полей урока");
-      return;
-    }
-    setLessonNumber(String((Number(lessonNumber) || 1) + 1));
-    setLessonTitle("");
-    setLessonSummary("");
-    setLessonPrompt("");
-    setLessonCode("");
-    setLessonHwTitle("");
-    setNotice("Урок, конспект и домашнее задание добавлены!");
-    await loadDashboard();
-  };
-
-  const startEditLesson = (l: LessonOption) => {
-    setEditingLessonId(l.id);
-    setEditTitle(l.title);
-    setEditDate(l.date);
-    setEditSummary(l.summary);
-    setEditZoomUrl(l.zoomUrl ?? "");
-  };
-
-  const saveEditLesson = async (lessonId: string) => {
-    const res = await fetch("/api/lessons", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lessonId,
-        title: editTitle,
-        date: editDate,
-        summary: editSummary,
-        zoomUrl: editZoomUrl,
-      }),
-    });
-    if (res.ok) {
-      setEditingLessonId(null);
-      setNotice("Урок обновлён!");
-      await loadDashboard();
-    }
-  };
-
-  const toggleLessonStatus = async (l: LessonOption) => {
-    const nextStatus = l.status === "completed" ? "upcoming" : "completed";
-    const res = await fetch("/api/lessons", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lessonId: l.id, status: nextStatus }),
-    });
-    if (res.ok) {
-      setNotice(`Статус Урока ${l.number} обновлён.`);
-      await loadDashboard();
-    }
-  };
-
-  const deleteLesson = async (lessonId: string) => {
-    const res = await fetch(
-      `/api/lessons?lessonId=${encodeURIComponent(lessonId)}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      setNotice("Урок удалён.");
       await loadDashboard();
     }
   };
@@ -451,13 +350,21 @@ export default function TeacherPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Кабинет преподавателя
-        </h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Статистика, посещаемость, заявки с лендинга, уроки и проверка домашних заданий.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Кабинет преподавателя
+          </h1>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Статистика, посещаемость, заявки с лендинга, ученики и проверка домашних заданий.
+          </p>
+        </div>
+        <Link
+          href="/app/lessons"
+          className="rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-600"
+        >
+          Уроки и конспекты ({lessons.length}) →
+        </Link>
       </div>
 
       {notice && (
@@ -602,299 +509,6 @@ export default function TeacherPage() {
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      {/* Add New Lesson with Format Guide */}
-      <form
-        onSubmit={createLesson}
-        className="space-y-4 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Добавить урок, конспект и домашку</h2>
-          <span className="rounded-full bg-indigo-500/10 px-3 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-            Сразу появится у всех учеников
-          </span>
-        </div>
-
-        {/* Instruction Cheat Sheet */}
-        <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
-          <div className="font-bold text-orange-600 dark:text-orange-400">
-            Инструкция по формату и количеству символов:
-          </div>
-          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-            <li>• <b>Номер урока:</b> целое число от <code>1</code> до <code>99</code>.</li>
-            <li>• <b>Модуль (3–60 симв.):</b> формат <code>Модуль 1 · Название</code>.</li>
-            <li>• <b>Название темы (5–100 симв.):</b> короткий понятный заголовок.</li>
-            <li>• <b>Дата и время (2–40 симв.):</b> напр. <code>Пн, 18:00</code> или <code>12 янв, 18:00</code>.</li>
-            <li>• <b>Краткий конспект (20–600 симв.):</b> 2–4 простых предложения для 8–10 лет.</li>
-            <li>• <b>Пример промпта (до 400 симв.):</b> в 4 блоках: <i>Роль, Задача, Стиль, Формат</i>.</li>
-            <li>• <b>Пример кода (до 2000 симв.):</b> рабочий HTML-фрагмент для песочницы.</li>
-            <li>• <b>Ссылка на созвон:</b> URL с <code>https://...</code> (необязательно).</li>
-          </ul>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-4">
-          <label className="block">
-            <span className="text-[11px] font-semibold text-zinc-500">
-              Номер (1–99)
-            </span>
-            <input
-              type="number"
-              min={1}
-              max={99}
-              required
-              value={lessonNumber}
-              onChange={(e) => setLessonNumber(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-              <span>Модуль</span>
-              <span>{lessonModule.length}/60</span>
-            </span>
-            <input
-              type="text"
-              required
-              maxLength={60}
-              value={lessonModule}
-              onChange={(e) => setLessonModule(e.target.value)}
-              placeholder="Модуль 1 · Знакомство с ИИ"
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block">
-            <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-              <span>Дата / время</span>
-              <span>{lessonDate.length}/40</span>
-            </span>
-            <input
-              type="text"
-              required
-              maxLength={40}
-              value={lessonDate}
-              onChange={(e) => setLessonDate(e.target.value)}
-              placeholder="Пн, 18:00"
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-        </div>
-
-        <label className="block">
-          <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-            <span>Название темы урока (5–100 символов)</span>
-            <span>{lessonTitle.length}/100</span>
-          </span>
-          <input
-            type="text"
-            required
-            minLength={5}
-            maxLength={100}
-            value={lessonTitle}
-            onChange={(e) => setLessonTitle(e.target.value)}
-            placeholder="Как работают нейросети и что такое промпт"
-            className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-        </label>
-
-        <label className="block">
-          <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-            <span>Краткий электронный конспект (20–600 символов)</span>
-            <span>{lessonSummary.length}/600</span>
-          </span>
-          <textarea
-            required
-            minLength={20}
-            maxLength={600}
-            value={lessonSummary}
-            onChange={(e) => setLessonSummary(e.target.value)}
-            rows={3}
-            placeholder="Объясните главную мысль урока простым языком..."
-            className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-        </label>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="block">
-            <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-              <span>Пример промпта (для кнопки «Попробовать»)</span>
-              <span>{lessonPrompt.length}/400</span>
-            </span>
-            <textarea
-              maxLength={400}
-              value={lessonPrompt}
-              onChange={(e) => setLessonPrompt(e.target.value)}
-              rows={2}
-              placeholder="Ты добрый учитель. Объясни тему простыми словами..."
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block">
-            <span className="flex justify-between text-[11px] font-semibold text-zinc-500">
-              <span>Пример HTML/CSS/JS кода (до 2000 симв.)</span>
-              <span>{lessonCode.length}/2000</span>
-            </span>
-            <textarea
-              maxLength={2000}
-              value={lessonCode}
-              onChange={(e) => setLessonCode(e.target.value)}
-              rows={2}
-              placeholder='<button onclick="alert(1)">Нажми</button>'
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-4">
-          <label className="block sm:col-span-2">
-            <span className="text-[11px] font-semibold text-zinc-500">
-              Домашнее задание к уроку (необязательно)
-            </span>
-            <input
-              type="text"
-              value={lessonHwTitle}
-              onChange={(e) => setLessonHwTitle(e.target.value)}
-              placeholder="По умолчанию: Практика к уроку №..."
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold text-zinc-500">
-              Награда XP
-            </span>
-            <input
-              type="number"
-              min={10}
-              max={500}
-              value={lessonHwXp}
-              onChange={(e) => setLessonHwXp(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold text-zinc-500">
-              Ссылка Zoom/Meet
-            </span>
-            <input
-              type="url"
-              value={lessonZoomUrl}
-              onChange={(e) => setLessonZoomUrl(e.target.value)}
-              placeholder="https://zoom.us/j/..."
-              className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-            />
-          </label>
-        </div>
-
-        <button
-          type="submit"
-          className="cursor-pointer rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-semibold text-white hover:bg-indigo-600"
-        >
-          Добавить урок и создать ДЗ ученикам
-        </button>
-      </form>
-
-      {/* Lessons CRUD Manager */}
-      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Управление уроками и расписанием ({lessons.length})</h2>
-        <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-1">
-          {lessons.map((l) => (
-            <div
-              key={l.id}
-              className="rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              {editingLessonId === l.id ? (
-                <div className="space-y-2">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      placeholder="Название"
-                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                    <input
-                      type="text"
-                      value={editDate}
-                      onChange={(e) => setEditDate(e.target.value)}
-                      placeholder="Дата / время"
-                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={editZoomUrl}
-                    onChange={(e) => setEditZoomUrl(e.target.value)}
-                    placeholder="Ссылка Zoom / Meet"
-                    className="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <textarea
-                    value={editSummary}
-                    onChange={(e) => setEditSummary(e.target.value)}
-                    rows={2}
-                    className="w-full rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => saveEditLesson(l.id)}
-                      className="cursor-pointer rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Сохранить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingLessonId(null)}
-                      className="cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 font-semibold dark:border-zinc-700"
-                    >
-                      Отмена
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold">
-                      Урок {l.number}: {l.title}{" "}
-                      <span className="font-normal text-zinc-400">
-                        · {l.date}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate text-zinc-500">
-                      {l.summary}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleLessonStatus(l)}
-                      className={`cursor-pointer rounded-lg px-2.5 py-1 font-semibold ${
-                        l.status === "completed"
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : "bg-orange-500/10 text-orange-600 dark:text-orange-400"
-                      }`}
-                    >
-                      {l.status === "completed" ? "Проведён" : "Предстоит"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEditLesson(l)}
-                      className="cursor-pointer rounded-lg border border-orange-200 bg-white px-2.5 py-1 font-semibold hover:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900"
-                    >
-                      Изменить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteLesson(l.id)}
-                      className="cursor-pointer rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
-                    >
-                      Удалить
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
         </div>
       </div>
 
