@@ -11,8 +11,13 @@
     "test:e2e": "node scripts/verify-e2e.mjs"
   },
   "dependencies": {
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/theme-one-dark": "^6.1.3",
     "@prisma/client": "^6.19.3",
     "@types/bcryptjs": "^2.4.6",
+    "@uiw/react-codemirror": "^4.25.20",
     "bcryptjs": "^3.0.3",
     "jose": "^6.3.1",
     "next": "16.5.3",
