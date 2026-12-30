@@ -1,10 +1,207 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LiveKitRoom, VideoConference } from "@livekit/components-react";
+import {
+  LiveKitRoom,
+  VideoConference,
+  useRoomContext,
+} from "@livekit/components-react";
 import "@livekit/components-styles";
+import { ConnectionState, RoomEvent, Track } from "livekit-client";
 import PusherClient from "pusher-js";
 import { useUser } from "@/components/UserProvider";
+
+function createVirtualCameraStream(
+  canvas: HTMLCanvasElement,
+  userName: string
+): { stream: MediaStream; stop: () => void } {
+  canvas.width = 640;
+  canvas.height = 360;
+  const ctx = canvas.getContext("2d");
+  let frame = 0;
+
+  const draw = () => {
+    if (!ctx) return;
+    frame += 1;
+    const grad = ctx.createLinearGradient(0, 0, 640, 360);
+    grad.addColorStop(0, "#18181b");
+    grad.addColorStop(1, "#312e81");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 640, 360);
+
+    const r = 48 + Math.sin(frame * 0.16) * 6;
+    ctx.beginPath();
+    ctx.arc(320, 155, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(249, 115, 22, 0.28)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(320, 155, 34, 0, Math.PI * 2);
+    ctx.fillStyle = "#f97316";
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 22px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CODIUM CAM", 320, 163);
+
+    ctx.fillStyle = "#fdba74";
+    ctx.font = "14px monospace";
+    ctx.fillText(
+      `${userName} · Эмулятор · ${new Date().toLocaleTimeString("ru-RU")}`,
+      320,
+      244
+    );
+
+    // Live pulsing dot
+    ctx.beginPath();
+    ctx.arc(28, 28, 6, 0, Math.PI * 2);
+    ctx.fillStyle = frame % 12 < 6 ? "#ef4444" : "#f97316";
+    ctx.fill();
+
+    ctx.fillStyle = "#e4e4e7";
+    ctx.font = "bold 12px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("LIVE VIRTUAL CAM", 42, 32);
+  };
+
+  draw();
+
+  const captureFn = (
+    canvas as HTMLCanvasElement & {
+      captureStream?: (fps?: number) => MediaStream;
+    }
+  ).captureStream;
+
+  if (typeof captureFn !== "function") {
+    throw new Error("Браузер не поддерживает canvas.captureStream.");
+  }
+
+  const stream = captureFn.call(canvas, 15);
+  const timer = window.setInterval(draw, 66);
+
+  return {
+    stream,
+    stop: () => {
+      window.clearInterval(timer);
+      stream.getTracks().forEach((t) => t.stop());
+    },
+  };
+}
+
+function LiveKitVirtualCameraBridge({
+  enabled,
+  userName,
+  canvasRef,
+  onError,
+}: {
+  enabled: boolean;
+  userName: string;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  onError: (message: string | null) => void;
+}) {
+  const room = useRoomContext();
+  const [connected, setConnected] = useState(
+    () => room.state === ConnectionState.Connected
+  );
+  const activeVirtualRef = useRef<{
+    track: MediaStreamTrack;
+    stop: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncState = () => {
+      setConnected(room.state === ConnectionState.Connected);
+    };
+    syncState();
+    room.on(RoomEvent.Connected, syncState);
+    room.on(RoomEvent.Disconnected, syncState);
+    return () => {
+      room.off(RoomEvent.Connected, syncState);
+      room.off(RoomEvent.Disconnected, syncState);
+    };
+  }, [room]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const cleanupVirtual = async () => {
+      const current = activeVirtualRef.current;
+      activeVirtualRef.current = null;
+      if (!current) return;
+      try {
+        await room.localParticipant.unpublishTrack(current.track, true);
+      } catch {
+        // room might already be disconnected
+      }
+      current.stop();
+    };
+
+    if (!enabled || !connected) {
+      void cleanupVirtual();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const publishVirtual = async () => {
+      try {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        await cleanupVirtual();
+        await room.localParticipant.setCameraEnabled(false).catch(() => {});
+        for (const pub of Array.from(
+          room.localParticipant.videoTrackPublications.values()
+        )) {
+          if (pub.source === Track.Source.Camera && pub.track) {
+            await room.localParticipant
+              .unpublishTrack(pub.track, true)
+              .catch(() => {});
+          }
+        }
+        if (cancelled) return;
+
+        const { stream, stop } = createVirtualCameraStream(canvas, userName);
+        const videoTrack = stream.getVideoTracks()[0];
+        if (!videoTrack) {
+          stop();
+          onError("Не удалось создать видеотрек эмулятора камеры.");
+          return;
+        }
+
+        await room.localParticipant.publishTrack(videoTrack, {
+          source: Track.Source.Camera,
+          name: "codium-virtual-camera",
+          simulcast: false,
+        });
+
+        if (cancelled) {
+          await room.localParticipant
+            .unpublishTrack(videoTrack, true)
+            .catch(() => {});
+          stop();
+          return;
+        }
+
+        activeVirtualRef.current = { track: videoTrack, stop };
+        onError(null);
+      } catch {
+        if (!cancelled) {
+          onError("Не удалось передать видеопоток эмулятора в комнату LiveKit.");
+        }
+      }
+    };
+
+    void publishVirtual();
+
+    return () => {
+      cancelled = true;
+      void cleanupVirtual();
+    };
+  }, [enabled, connected, room, userName, canvasRef, onError]);
+
+  return null;
+}
 
 interface CallRoomData {
   id: string;
@@ -25,8 +222,9 @@ interface RecordingLesson {
 export default function CallsPage() {
   const { user } = useUser();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const virtualCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const canvasTimerRef = useRef<number | null>(null);
+  const virtualStopRef = useRef<(() => void) | null>(null);
 
   const [room, setRoom] = useState<CallRoomData | null>(null);
   const [recordings, setRecordings] = useState<RecordingLesson[]>([]);
@@ -39,6 +237,7 @@ export default function CallsPage() {
   // Local fallback camera / emulator state
   const [inCall, setInCall] = useState(false);
   const [virtualCam, setVirtualCam] = useState(false);
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [handRaised, setHandRaised] = useState(false);
@@ -100,76 +299,84 @@ export default function CallsPage() {
     };
   }, []);
 
-  const stopStream = () => {
-    if (canvasTimerRef.current !== null) {
-      window.clearInterval(canvasTimerRef.current);
-      canvasTimerRef.current = null;
+  const stopStream = useCallback((resetVirtualFlag = true) => {
+    if (virtualStopRef.current) {
+      virtualStopRef.current();
+      virtualStopRef.current = null;
     }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    setVirtualCam(false);
-  };
-
-  useEffect(() => {
-    return () => stopStream();
+    setActiveStream(null);
+    if (resetVirtualFlag) {
+      setVirtualCam(false);
+    }
   }, []);
 
-  const startVirtualCamera = () => {
-    stopStream();
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 360;
-    const ctx = canvas.getContext("2d");
-    let frame = 0;
-
-    const draw = () => {
-      if (!ctx) return;
-      frame += 1;
-      const grad = ctx.createLinearGradient(0, 0, 640, 360);
-      grad.addColorStop(0, "#18181b");
-      grad.addColorStop(1, "#312e81");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 640, 360);
-
-      const r = 48 + Math.sin(frame * 0.12) * 6;
-      ctx.beginPath();
-      ctx.arc(320, 165, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(249, 115, 22, 0.28)";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(320, 165, 34, 0, Math.PI * 2);
-      ctx.fillStyle = "#f97316";
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 22px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("CODIUM CAM", 320, 173);
-
-      ctx.fillStyle = "#fdba74";
-      ctx.font = "14px monospace";
-      ctx.fillText(
-        `Эмулятор камеры · ${new Date().toLocaleTimeString("ru-RU")}`,
-        320,
-        248
-      );
+  useEffect(() => {
+    return () => {
+      if (virtualStopRef.current) {
+        virtualStopRef.current();
+        virtualStopRef.current = null;
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     };
+  }, []);
 
-    draw();
-    canvasTimerRef.current = window.setInterval(draw, 100);
-    const stream = canvas.captureStream(15);
-    streamRef.current = stream;
-    setVirtualCam(true);
-    setCamOn(true);
-    setInCall(true);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (activeStream && inCall && !livekitToken) {
+      if (el.srcObject !== activeStream) {
+        el.srcObject = activeStream;
+      }
+      el.muted = true;
+      el.play().catch(() => {});
+    } else if (el.srcObject) {
+      el.srcObject = null;
+    }
+  }, [activeStream, inCall, camOn, livekitToken]);
+
+  const toggleVirtualCamera = () => {
     setCamError(null);
 
-    requestAnimationFrame(() => {
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
-    });
+    // Inside active LiveKit room: bridge publishes/unpublishes the virtual camera track
+    if (livekitToken) {
+      setVirtualCam((prev) => !prev);
+      return;
+    }
+
+    // Standalone local preview mode
+    if (virtualCam) {
+      stopStream(true);
+      setCamOn(false);
+      setInCall(false);
+      return;
+    }
+
+    const canvas = virtualCanvasRef.current;
+    if (!canvas) {
+      setCamError("Холст эмулятора камеры ещё не инициализирован.");
+      return;
+    }
+
+    try {
+      stopStream(false);
+      const { stream, stop } = createVirtualCameraStream(
+        canvas,
+        user?.name ?? "Ученик"
+      );
+      virtualStopRef.current = stop;
+      streamRef.current = stream;
+      setActiveStream(stream);
+      setVirtualCam(true);
+      setCamOn(true);
+      setInCall(true);
+    } catch {
+      setCamError(
+        "Не удалось запустить эмулятор камеры в текущем браузере."
+      );
+    }
   };
 
   const joinCall = async () => {
@@ -182,7 +389,8 @@ export default function CallsPage() {
       if (res.ok) {
         const data = await res.json();
         if (data.configured && data.token && data.url) {
-          stopStream();
+          // Stop local preview stream, but keep virtualCam flag so LiveKit bridge takes over if enabled
+          stopStream(false);
           setLivekitToken(data.token);
           setLivekitUrl(data.url);
           setInCall(true);
@@ -197,6 +405,7 @@ export default function CallsPage() {
     }
 
     // 2. Fallback to local WebRTC device preview when LiveKit keys are not yet configured
+    stopStream(true);
     setInCall(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -204,21 +413,19 @@ export default function CallsPage() {
         audio: true,
       });
       streamRef.current = stream;
+      setActiveStream(stream);
       setVirtualCam(false);
       setCamOn(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
     } catch {
       setCamError(
-        "Физическая камера недоступна — можно включить виртуальный эмулятор камеры или войти по ссылке Zoom/Meet."
+        "Физическая камера недоступна — нажмите «Эмулятор камеры» или войдите по ссылке Zoom/Meet."
       );
       setCamOn(false);
     }
   };
 
   const leaveCall = () => {
-    stopStream();
+    stopStream(true);
     setLivekitToken(null);
     setLivekitUrl(null);
     setInCall(false);
@@ -226,6 +433,10 @@ export default function CallsPage() {
   };
 
   const toggleCam = () => {
+    if (!inCall && !livekitToken) {
+      toggleVirtualCamera();
+      return;
+    }
     const next = !camOn;
     setCamOn(next);
     streamRef.current?.getVideoTracks().forEach((t) => {
@@ -273,6 +484,14 @@ export default function CallsPage() {
 
   return (
     <div className="space-y-6">
+      <canvas
+        ref={virtualCanvasRef}
+        width={640}
+        height={360}
+        aria-hidden="true"
+        className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -284,15 +503,17 @@ export default function CallsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!livekitToken && (
-            <button
-              type="button"
-              onClick={startVirtualCamera}
-              className="cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
-            >
-              {virtualCam ? "Эмулятор камеры активен" : "Эмулятор камеры (Локально)"}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={toggleVirtualCamera}
+            className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
+              virtualCam
+                ? "border-indigo-500 bg-indigo-600 text-white hover:bg-indigo-700"
+                : "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+            }`}
+          >
+            {virtualCam ? "Эмулятор камеры: ВКЛ" : "Эмулятор камеры"}
+          </button>
 
           {room?.zoomUrl && (
             <a
@@ -304,7 +525,7 @@ export default function CallsPage() {
               Открыть Zoom / Meet
             </a>
           )}
-          {!inCall ? (
+          {!livekitToken && (
             <button
               type="button"
               onClick={joinCall}
@@ -312,7 +533,8 @@ export default function CallsPage() {
             >
               Подключиться к уроку
             </button>
-          ) : (
+          )}
+          {inCall && (
             <button
               type="button"
               onClick={leaveCall}
@@ -363,16 +585,38 @@ export default function CallsPage() {
       {/* Real LiveKit Multi-User Video Room when configured */}
       {livekitToken && livekitUrl ? (
         <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950 shadow-lg">
-          <div className="h-[580px]" data-lk-theme="default">
+          <div
+            className="h-[580px]"
+            data-lk-theme="default"
+            data-virtual-cam={virtualCam ? "true" : undefined}
+          >
             <LiveKitRoom
               serverUrl={livekitUrl}
               token={livekitToken}
               connect={true}
-              video={true}
+              video={!virtualCam}
               audio={true}
+              onMediaDeviceFailure={(_failure, kind) => {
+                if (kind === "videoinput" || !kind) {
+                  setVirtualCam(true);
+                  setLivekitNotice(
+                    "Физическая камера недоступна — автоматически включён эмулятор камеры."
+                  );
+                } else if (kind === "audioinput") {
+                  setLivekitNotice(
+                    "Микрофон недоступен в браузере (комната подключена без микрофона)."
+                  );
+                }
+              }}
               onDisconnected={leaveCall}
               className="h-full"
             >
+              <LiveKitVirtualCameraBridge
+                enabled={virtualCam}
+                userName={user?.name ?? "Ученик"}
+                canvasRef={virtualCanvasRef}
+                onError={setCamError}
+              />
               <VideoConference />
             </LiveKitRoom>
           </div>
@@ -383,24 +627,29 @@ export default function CallsPage() {
           <div className="grid gap-4 p-4 lg:grid-cols-12">
             <div className={chatOpen ? "lg:col-span-8" : "lg:col-span-12"}>
               <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
-                {inCall && camOn ? (
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={
+                    inCall && camOn
+                      ? "h-full w-full object-cover"
+                      : "hidden"
+                  }
+                />
+                {(!inCall || !camOn) && (
                   <div className="space-y-2 p-6 text-center">
                     <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/20 text-lg font-bold text-orange-400">
                       {(user?.name ?? "ВЫ").slice(0, 2).toUpperCase()}
                     </div>
                     <div className="text-sm font-semibold text-zinc-300">
-                      Нажмите «Подключиться к уроку» для запуска комнаты
+                      {inCall
+                        ? "Камера выключена"
+                        : "Нажмите «Подключиться к уроку» или «Эмулятор камеры»"}
                     </div>
                     <div className="text-xs text-zinc-500">
-                      Реальные участники появятся автоматически после подключения LIVEKIT_* ключей.
+                      Эмулятор камеры работает как локально, так и внутри комнаты LiveKit.
                     </div>
                   </div>
                 )}
