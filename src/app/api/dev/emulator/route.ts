@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, setSessionCookie, type UserRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resetDatabase } from "@/lib/seed";
+import { publishRealtimeEvent } from "@/lib/realtime";
 
 function isLocalEmulatorsEnabled(): boolean {
   return (
@@ -246,6 +247,8 @@ export async function POST(req: Request) {
       },
     });
 
+    publishRealtimeEvent("messages");
+
     return NextResponse.json({
       ok: true,
       message: `Сообщение от ${authorName} отправлено в чат «${thread.name}»`,
@@ -265,6 +268,7 @@ export async function POST(req: Request) {
         update: { value: next },
         create: { key, value: next },
       });
+      publishRealtimeEvent("calls");
       return NextResponse.json({
         ok: true,
         message:
@@ -286,6 +290,8 @@ export async function POST(req: Request) {
     await prisma.callMessage.create({
       data: { roomId: room.id, authorName, text },
     });
+
+    publishRealtimeEvent("calls");
 
     return NextResponse.json({
       ok: true,
