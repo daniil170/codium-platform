@@ -7,6 +7,9 @@ import { RobotIcon } from "./RobotIcon";
 import { useUser } from "./UserProvider";
 import type { UserRole } from "@/lib/auth";
 
+const SHOW_EMULATORS =
+  process.env.NEXT_PUBLIC_ENABLE_LOCAL_EMULATORS !== "false";
+
 const NAV_ITEMS: Array<{
   href: string;
   label: string;
@@ -34,11 +37,15 @@ const NAV_ITEMS: Array<{
   { href: "/app/league", label: "Лига и портфолио", roles: ["student"] },
   { href: "/app/teacher", label: "Дашборд", roles: ["teacher"] },
   { href: "/app/parent", label: "Дашборд", roles: ["parent"] },
-  {
-    href: "/app/emulator",
-    label: "Эмуляторы (Dev)",
-    roles: ["student", "teacher", "parent"],
-  },
+  ...(SHOW_EMULATORS
+    ? [
+        {
+          href: "/app/emulator",
+          label: "Эмуляторы (Dev)",
+          roles: ["student", "teacher", "parent"] as UserRole[],
+        },
+      ]
+    : []),
 ];
 
 const ROLE_LABELS: Record<UserRole, string> = {
