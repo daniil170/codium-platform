@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  passwordHash    String
+  name            String
+  role            String   @default("student") // "student" | "teacher" | "parent"
+  xp              Int      @default(0)
+  coins           Int      @default(150)
+  badges          Int      @default(1)
+  linkCode        String?  @unique
+  plan            String   @default("extended") // "basic" | "extended"
+  aiRequestsToday Int      @default(0)
+  aiDailyLimit    Int      @default(30)
+  aiLastResetDate String?
+  createdAt       DateTime @default(now())
+
+  groupId String?
+  group   Group?  @relation("GroupStudents", fields: [groupId], references: [id])
+
+  parentId String?
+  parent   User?   @relation("ParentChildren", fields: [parentId], references: [id])
+  children User[]  @relation("ParentChildren")
+
+  taughtGroups Group[]            @relation("GroupTeacher")
+  homeworks    Homework[]
+  projects     PortfolioProject[]
+  purchases    UserPurchase[]
+  messages     ChatMessage[]
+  activities   ActivityLog[]
+  attendances  Attendance[]
+}
+
+model Group {
+  id         String   @id @default(cuid())
+  name       String
+  schedule   String
+  inviteCode String   @unique
+  createdAt  DateTime @default(now())
+
+  teacherId String
+  teacher   User   @relation("GroupTeacher", fields: [teacherId], references: [id])
+
+  students User[] @relation("GroupStudents")
+}
+
+model Lesson {
+  id            String   @id @default(cuid())
+  number        Int
+  module        String
+  title         String
+  date          String
+  status        String   @default("upcoming") // "completed" | "upcoming"
+  summary       String
+  promptExample String
+  codeExample   String
+  zoomUrl       String?
+  recordingUrl  String?
+  createdAt     DateTime @default(now())
+
+  attendances Attendance[]
+}
+
+model Homework {
+  id             String   @id @default(cuid())
+  lessonNumber   Int
+  title          String
+  status         String   @default("todo") // "todo" | "review" | "approved" | "needs_revision"
+  xp             Int      @default(100)
+  coinsReward    Int      @default(30)
+  submissionText String   @default("")
+  submissionCode String   @default("")
+  teacherComment String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  studentId String
+  student   User   @relation(fields: [studentId], references: [id])
+}
+
+model PortfolioProject {
+  id          String   @id @default(cuid())
+  title       String
+  type        String
+  lesson      String
+  description String
+  code        String   @default("")
+  createdAt   DateTime @default(now())
+
+  studentId String
+  student   User   @relation(fields: [studentId], references: [id])
+}
+
+model ShopItem {
+  id           String   @id @default(cuid())
+  category     String
+  title        String
+  desc         String
+  price        Int
+  isConsumable Boolean  @default(false)
+  bonusAiLimit Int      @default(0)
+
+  purchases UserPurchase[]
+}
+
+model UserPurchase {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id])
+  itemId String
+  item   ShopItem @relation(fields: [itemId], references: [id])
+}
+
+model ChatThread {
+  id        String        @id @default(cuid())
+  slug      String        @unique
+  name      String
+  role      String
+  online    Boolean       @default(true)
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id         String   @id @default(cuid())
+  senderType String   @default("user") // "user" | "bot"
+  authorName String
+  text       String
+  createdAt  DateTime @default(now())
+
+  threadId String
+  thread   ChatThread @relation(fields: [threadId], references: [id])
+  userId   String?
+  user     User?      @relation(fields: [userId], references: [id])
+}
+
+model CallRoom {
+  id            String        @id @default(cuid())
+  title         String
+  lessonNumber  Int
+  scheduledTime String
+  zoomUrl       String?
+  isLive        Boolean       @default(true)
+  messages      CallMessage[]
+}
+
+model CallMessage {
+  id         String   @id @default(cuid())
+  authorName String
+  text       String
+  createdAt  DateTime @default(now())
+
+  roomId String
+  room   CallRoom @relation(fields: [roomId], references: [id])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  text       String
+  xpDelta    Int      @default(0)
+  coinsDelta Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model Attendance {
+  id        String   @id @default(cuid())
+  present   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  lessonId  String
+  lesson    Lesson @relation(fields: [lessonId], references: [id])
+  studentId String
+  student   User   @relation(fields: [studentId], references: [id])
+
+  @@unique([lessonId, studentId])
+}
+
+model NewsPost {
+  id        String   @id @default(cuid())
+  text      String
+  createdAt DateTime @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model TrialLead {
+  id         String   @id @default(cuid())
+  parentName String
+  childName  String
+  childAge   String
+  contact    String
+  plan       String   @default("extended") // "basic" | "extended"
+  status     String   @default("new") // "new" | "contacted" | "enrolled"
+  createdAt  DateTime @default(now())
+}
