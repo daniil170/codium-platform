@@ -145,23 +145,23 @@ export default function EmulatorPage() {
         </div>
 
         <div className="rounded-2xl border border-orange-100 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="text-xs font-semibold text-zinc-500">Быстрая смена роли</div>
-          <div className="mt-2 flex gap-1.5">
-            {(["student", "teacher", "parent"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => switchDemoRole(r)}
-                className={`flex-1 cursor-pointer rounded-lg py-1.5 text-xs font-semibold ${
-                  user?.role === r
-                    ? "bg-orange-500 text-white"
-                    : "bg-orange-50 text-orange-700 dark:bg-zinc-800 dark:text-zinc-300"
-                }`}
-              >
-                {r === "student" ? "Уч." : r === "teacher" ? "Преп." : "Род."}
-              </button>
-            ))}
+          <div className="text-xs font-semibold text-zinc-500">Быстрый вход</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => switchDemoRole("teacher")}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                user?.role === "teacher"
+                  ? "bg-orange-500 text-white"
+                  : "bg-orange-50 text-orange-700 dark:bg-zinc-800 dark:text-zinc-300"
+              }`}
+            >
+              Преподаватель
+            </button>
           </div>
+          <p className="mt-1 text-[10px] text-zinc-400">
+            Ученики создаются преподавателем в /app/teacher
+          </p>
         </div>
       </div>
 
