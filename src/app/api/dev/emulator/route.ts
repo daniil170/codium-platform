@@ -233,9 +233,14 @@ export async function POST(req: Request) {
       body?.text ?? "Привет! Смотрите, какую крутую кнопку я сделала в редакторе!"
     ).trim();
 
-    const thread = await prisma.chatThread.findUnique({ where: { slug } });
+    const thread =
+      (await prisma.chatThread.findUnique({ where: { slug } })) ??
+      (await prisma.chatThread.findFirst({ where: { kind: slug } }));
     if (!thread) {
-      return NextResponse.json({ error: "Чат не найден" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Чат не найден (создайте группу или откройте Мессенджер)" },
+        { status: 404 }
+      );
     }
 
     await prisma.chatMessage.create({
