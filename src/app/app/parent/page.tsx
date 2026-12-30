@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { LearningTownCard } from "@/components/robot/LearningTownCard";
 
 interface ChildData {
   id: string;
@@ -201,6 +202,9 @@ export default function ParentPage() {
           ))}
         </div>
       )}
+
+      {/* 3D Learning Town */}
+      <LearningTownCard role="parent" />
 
       {/* Key Metrics */}
       {child && (

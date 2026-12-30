@@ -1,23 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { RobotIcon } from "./RobotIcon";
 
-type TabId = "ai" | "code" | "xp";
+const ClassroomIntroScene = dynamic(
+  () =>
+    import("@/components/robot/ClassroomIntroScene").then(
+      (m) => m.ClassroomIntroScene
+    ),
+  { ssr: false }
+);
+
+type TabId = "classroom" | "ai" | "code" | "xp";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "classroom", label: "3D Класс" },
   { id: "ai", label: "Коди-бот" },
   { id: "code", label: "Редактор" },
   { id: "xp", label: "Лиги & XP" },
 ];
 
 export function HeroPreviewWidget() {
-  const [tab, setTab] = useState<TabId>("ai");
+  const [tab, setTab] = useState<TabId>("classroom");
 
   return (
     <div className="rounded-3xl border border-orange-200/80 bg-white/95 p-5 shadow-lg backdrop-blur sm:p-6 dark:border-zinc-800 dark:bg-zinc-900/95">
       {/* Top Window Bar */}
-      <div className="flex items-center justify-between gap-3 border-b border-orange-100 pb-4 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-100 pb-4 dark:border-zinc-800">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/10 text-orange-500">
             <RobotIcon className="h-6 w-6" />
@@ -27,12 +37,12 @@ export function HeroPreviewWidget() {
               Платформа Codium
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Живой превью-режим
+              Живой 3D-класс и превью
             </div>
           </div>
         </div>
 
-        <div className="flex rounded-xl border border-orange-100 bg-[#FFFBF7] p-1 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-wrap rounded-xl border border-orange-100 bg-[#FFFBF7] p-1 dark:border-zinc-800 dark:bg-zinc-950">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -51,7 +61,18 @@ export function HeroPreviewWidget() {
       </div>
 
       {/* Tab Content */}
-      <div className="mt-5 min-h-[210px]">
+      <div className="mt-4 min-h-[250px]">
+        {tab === "classroom" && (
+          <div className="space-y-2.5">
+            <div className="relative h-60 w-full overflow-hidden rounded-2xl border border-orange-100 bg-gradient-to-b from-orange-50/70 to-indigo-50/50 dark:border-zinc-800 dark:from-zinc-950 dark:to-zinc-900">
+              <ClassroomIntroScene enableOrbit={true} />
+              <div className="pointer-events-none absolute bottom-2.5 left-3 rounded-lg bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+                Покрути мышкой · Коди-Бот у доски и ученики за партами
+              </div>
+            </div>
+          </div>
+        )}
+
         {tab === "ai" && (
           <div className="space-y-3 text-sm">
             <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-orange-100 bg-[#FFFBF7] p-3.5 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
