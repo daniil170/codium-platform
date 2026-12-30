@@ -200,6 +200,15 @@ function LiveKitVirtualCameraBridge({
     };
   }, [enabled, connected, room, userName, canvasRef, onError]);
 
+  useEffect(() => {
+    return () => {
+      room.localParticipant.trackPublications.forEach((pub) => {
+        pub.track?.mediaStreamTrack?.stop();
+      });
+      void room.disconnect(true).catch(() => {});
+    };
+  }, [room]);
+
   return null;
 }
 
@@ -595,7 +604,7 @@ export default function CallsPage() {
               token={livekitToken}
               connect={true}
               video={!virtualCam}
-              audio={true}
+              audio={!virtualCam}
               onMediaDeviceFailure={(_failure, kind) => {
                 if (kind === "videoinput" || !kind) {
                   setVirtualCam(true);
