@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { publishRealtimeEvent } from "@/lib/realtime";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -57,6 +58,8 @@ export async function POST(req: Request) {
     },
   });
 
+  publishRealtimeEvent("calls");
+
   return NextResponse.json({ message: msg });
 }
 
@@ -77,6 +80,8 @@ export async function PATCH(req: Request) {
     where: { id: roomId },
     data: { zoomUrl: zoomUrl || null },
   });
+
+  publishRealtimeEvent("calls");
 
   return NextResponse.json({ room });
 }

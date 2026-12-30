@@ -49,9 +49,19 @@ export default function MessagesPage() {
         .catch(() => {});
     };
     sync();
-    const timer = setInterval(sync, 4000);
+    const es = new EventSource("/api/realtime");
+    es.onmessage = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.data);
+        if (parsed.channel === "messages") sync();
+      } catch {
+        // ignore heartbeat/invalid payload
+      }
+    };
+    const timer = setInterval(sync, 15000);
     return () => {
       active = false;
+      es.close();
       clearInterval(timer);
     };
   }, []);

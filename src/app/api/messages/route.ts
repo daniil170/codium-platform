@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { callGemini, checkChildSafety } from "@/lib/ai";
+import { publishRealtimeEvent } from "@/lib/realtime";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -100,6 +101,8 @@ export async function POST(req: Request) {
       },
     });
   }
+
+  publishRealtimeEvent("messages");
 
   return NextResponse.json({
     message: createdMsg,
