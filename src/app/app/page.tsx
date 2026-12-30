@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/components/UserProvider";
+import { LearningTownCard } from "@/components/robot/LearningTownCard";
 
 interface LessonItem {
   id: string;
@@ -219,6 +220,9 @@ export default function PlatformDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* 3D Learning Town with running Codi-Bot */}
+      <LearningTownCard role="student" />
 
       {/* Daily Prompt Challenge */}
       <div className="rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50/80 to-indigo-50/60 p-5 dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-900">

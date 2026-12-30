@@ -341,6 +341,41 @@ async function runTests() {
     const lkToken = await student.fetch("/api/calls/token");
     assert.equal(lkToken.status, 200);
 
+    // 8b. 3D Codi-Bot Assistant & Teacher Manager checks
+    const guestAssist = await anon.json("/api/assistant", {
+      question: "Какая программа курса?",
+      currentPath: "/",
+    });
+    assert.equal(guestAssist.status, 200);
+    assert.ok(guestAssist.data.answer.length > 5);
+
+    const teacherAssistLesson = await teacher.json("/api/assistant", {
+      question: "Какой следующий урок, во сколько и что там будет?",
+      currentPath: "/app/teacher",
+    });
+    assert.equal(teacherAssistLesson.status, 200);
+    assert.ok(
+      teacherAssistLesson.data.answer.includes("Знакомство") ||
+        teacherAssistLesson.data.answer.includes("Урок 1")
+    );
+
+    const teacherAssistStudents = await teacher.json("/api/assistant", {
+      question: "Сводка по ученикам",
+      currentPath: "/app/teacher",
+    });
+    assert.equal(teacherAssistStudents.status, 200);
+    assert.ok(
+      teacherAssistStudents.data.answer.includes("Артём К.") ||
+        teacherAssistStudents.data.answer.includes("2")
+    );
+
+    const studentAssist = await student.json("/api/assistant", {
+      question: "Сколько у меня XP?",
+      currentPath: "/app",
+    });
+    assert.equal(studentAssist.status, 200);
+    assert.ok(studentAssist.data.answer.includes("XP"));
+
     // 9. Parent registers, links Student 1 by linkCode, switches plan
     const parent = new CookieClient();
     const pReg = await parent.json("/api/auth/register", {
