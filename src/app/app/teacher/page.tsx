@@ -102,6 +102,9 @@ export default function TeacherPage() {
   const [newPassword, setNewPassword] = useState("");
   const [passNotice, setPassNotice] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "homeworks" | "students" | "security"
+  >("overview");
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -217,9 +220,12 @@ export default function TeacherPage() {
     setEnrollPlan(lead.plan === "basic" ? "basic" : "extended");
     setEnrollLeadId(lead.id);
     setIssuedCredentials(null);
-    document
-      .getElementById("enroll-student-card")
-      ?.scrollIntoView({ behavior: "smooth" });
+    setActiveTab("students");
+    requestAnimationFrame(() => {
+      document
+        .getElementById("enroll-student-card")
+        ?.scrollIntoView({ behavior: "smooth" });
+    });
   };
 
   const enrollStudent = async (e: React.FormEvent) => {
@@ -348,6 +354,9 @@ export default function TeacherPage() {
     }
   };
 
+  const pendingHwCount = homeworks.filter((h) => h.status === "review").length;
+  const newLeadsCount = leads.filter((l) => l.status === "new").length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -356,7 +365,7 @@ export default function TeacherPage() {
             Кабинет преподавателя
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Статистика, посещаемость, заявки с лендинга, ученики и проверка домашних заданий.
+            Быстрый обзор школы, проверка домашек, заявки, ученики и безопасность.
           </p>
         </div>
         <Link
@@ -393,453 +402,554 @@ export default function TeacherPage() {
         </div>
       </div>
 
-      {/* Attendance + News Feed Post */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="font-bold">Отметка посещаемости созвона (+50 XP)</h2>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <select
-              value={attLessonId}
-              onChange={(e) => setAttLessonId(e.target.value)}
-              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              {lessons.map((l) => (
-                <option key={l.id} value={l.id}>
-                  Урок {l.number}: {l.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={attStudentId}
-              onChange={(e) => setAttStudentId(e.target.value)}
-              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              {studentStats.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => markAttendance(true)}
-              className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-            >
-              Был на уроке (+50 XP)
-            </button>
-            <button
-              type="button"
-              onClick={() => markAttendance(false)}
-              className="cursor-pointer rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
-            >
-              Отсутствовал
-            </button>
-          </div>
-        </div>
-
-        <form
-          onSubmit={publishNews}
-          className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-        >
-          <h2 className="font-bold">Опубликовать новость в ленту школы</h2>
-          <input
-            type="text"
-            value={newsText}
-            onChange={(e) => setNewsText(e.target.value)}
-            placeholder="Например: Завтра в 18:00 защита проектов!"
-            className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
+      {/* Section Tabs */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-orange-200 bg-white p-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+        {(
+          [
+            { id: "overview", label: "Обзор и посещаемость" },
+            {
+              id: "homeworks",
+              label:
+                pendingHwCount > 0
+                  ? `Проверка ДЗ (${pendingHwCount})`
+                  : `Проверка ДЗ (${homeworks.length})`,
+              highlight: pendingHwCount > 0,
+            },
+            {
+              id: "students",
+              label:
+                newLeadsCount > 0
+                  ? `Группы, заявки и ученики (+${newLeadsCount})`
+                  : `Группы, заявки и ученики (${studentStats.length})`,
+              highlight: newLeadsCount > 0,
+            },
+            { id: "security", label: "Безопасность" },
+          ] as const
+        ).map((tab) => (
           <button
-            type="submit"
-            className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition ${
+              activeTab === tab.id
+                ? "bg-orange-500 text-white shadow-sm"
+                : "text-zinc-600 hover:bg-orange-50 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
+            }`}
           >
-            Опубликовать новость
+            {tab.label}
           </button>
-        </form>
+        ))}
       </div>
 
-      {/* Create Group + Active Groups */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <form
-          onSubmit={createGroup}
-          className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900"
-        >
-          <h2 className="font-bold">Создать новую группу</h2>
-          <input
-            type="text"
-            value={newGroupName}
-            onChange={(e) => setNewGroupName(e.target.value)}
-            placeholder="Название (например, Пилот-2)"
-            className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <input
-            type="text"
-            value={newGroupSchedule}
-            onChange={(e) => setNewGroupSchedule(e.target.value)}
-            placeholder="Расписание (например, Вт / Пт · 17:00)"
-            className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <button
-            type="submit"
-            className="w-full cursor-pointer rounded-xl bg-orange-500 py-2.5 text-sm font-semibold text-white hover:bg-orange-600"
-          >
-            Создать группу
-          </button>
-        </form>
-
-        <div className="rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="font-bold">Мои группы ({groups.length})</h2>
-          <div className="mt-4 space-y-3">
-            {groups.map((g) => (
-              <div
-                key={g.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
-              >
-                <div>
-                  <div className="font-bold">{g.name}</div>
-                  <div className="text-xs text-zinc-500">
-                    {g.schedule} · Учеников: {g.studentsCount}
-                  </div>
-                </div>
-                <span className="rounded-lg bg-orange-500/10 px-3 py-1 font-mono text-xs font-bold text-orange-600 dark:text-orange-400">
-                  Код: {g.inviteCode}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Trial Leads from Landing Page */}
-      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Заявки на пробный урок с лендинга ({leads.length})</h2>
-        <div className="mt-4 space-y-2.5">
-          {leads.map((lead) => (
-            <div
-              key={lead.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              <div>
-                <span className="font-bold">{lead.parentName}</span> · Ребёнок:{" "}
-                {lead.childName} ({lead.childAge}) · Контакт:{" "}
-                <span className="font-mono text-orange-600 dark:text-orange-400">
-                  {lead.contact}
-                </span>{" "}
-                · Тариф: {lead.plan === "extended" ? "С Коди-ботом" : "Базовый"}
-              </div>
-              <div className="flex items-center gap-2">
-                {lead.status !== "enrolled" && (
-                  <button
-                    type="button"
-                    onClick={() => startEnrollFromLead(lead)}
-                    className="cursor-pointer rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
-                  >
-                    Зачислить ученика
-                  </button>
-                )}
+      {/* TAB 1: OVERVIEW (Attendance + News + Quick Actions) */}
+      {activeTab === "overview" && (
+        <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="font-bold">Отметка посещаемости созвона (+50 XP)</h2>
+              <div className="grid gap-2 sm:grid-cols-2">
                 <select
-                  value={lead.status}
-                  onChange={(e) => updateLeadStatus(lead.id, e.target.value)}
-                  className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                  value={attLessonId}
+                  onChange={(e) => setAttLessonId(e.target.value)}
+                  className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
                 >
-                  <option value="new">Новая</option>
-                  <option value="contacted">Связались</option>
-                  <option value="enrolled">Зачислен</option>
+                  {lessons.length === 0 && <option value="">Нет уроков</option>}
+                  {lessons.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      Урок {l.number}: {l.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={attStudentId}
+                  onChange={(e) => setAttStudentId(e.target.value)}
+                  className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  {studentStats.length === 0 && (
+                    <option value="">Нет учеников</option>
+                  )}
+                  {studentStats.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
                 </select>
               </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Enroll Student & Issue Credentials */}
-      <div
-        id="enroll-student-card"
-        className="space-y-4 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-bold">
-              Зачислить ученика и выдать доступы родителю
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              После созвона с родителем создайте аккаунт ученика, добавьте его в группу и отправьте логин/пароль.
-            </p>
-          </div>
-          {enrollLeadId && (
-            <button
-              type="button"
-              onClick={() => setEnrollLeadId(null)}
-              className="cursor-pointer text-xs font-semibold text-orange-500 hover:underline"
-            >
-              Отвязать заявку
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={enrollStudent} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <input
-            type="text"
-            required
-            value={enrollName}
-            onChange={(e) => setEnrollName(e.target.value)}
-            placeholder="Имя ученика (напр. Егор С.)"
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <input
-            type="email"
-            required
-            value={enrollEmail}
-            onChange={(e) => setEnrollEmail(e.target.value)}
-            placeholder="Email для входа"
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <input
-            type="text"
-            value={enrollPassword}
-            onChange={(e) => setEnrollPassword(e.target.value)}
-            placeholder="Пароль (авто, если пусто)"
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <select
-            value={enrollGroupId}
-            onChange={(e) => setEnrollGroupId(e.target.value)}
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-          >
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-2">
-            <select
-              value={enrollPlan}
-              onChange={(e) =>
-                setEnrollPlan(e.target.value === "basic" ? "basic" : "extended")
-              }
-              className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              <option value="extended">С Коди-ботом</option>
-              <option value="basic">Базовый</option>
-            </select>
-            <button
-              type="submit"
-              className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
-            >
-              Создать
-            </button>
-          </div>
-        </form>
-
-        {issuedCredentials && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold">
-                Готово! Данные для входа ученика ({issuedCredentials.name}):
-              </span>
-              <button
-                type="button"
-                onClick={copyCredentials}
-                className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-700"
-              >
-                {copiedCreds ? "Скопировано!" : "Скопировать для родителя"}
-              </button>
-            </div>
-            <div className="mt-2 grid gap-1 font-mono text-[11px] sm:grid-cols-2">
-              <div>Логин: {issuedCredentials.email}</div>
-              <div>Пароль: {issuedCredentials.password}</div>
-              <div>Группа: {issuedCredentials.groupName}</div>
-              <div>Код родителя: {issuedCredentials.linkCode}</div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Student Stats Table */}
-      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Ученики и группы ({studentStats.length})</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
-                <th className="pb-2">Ученик</th>
-                <th className="pb-2">Группа</th>
-                <th className="pb-2">Код родителя</th>
-                <th className="pb-2">Посещаемость</th>
-                <th className="pb-2">Принято ДЗ</th>
-                <th className="pb-2">Монеты</th>
-                <th className="pb-2">Опыт</th>
-                <th className="pb-2">Безопасность</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
-              {studentStats.map((st) => (
-                <tr key={st.id}>
-                  <td className="py-3">
-                    <div className="font-semibold">{st.name}</div>
-                    <div className="font-mono text-[11px] text-zinc-400">
-                      {st.email}
-                    </div>
-                  </td>
-                  <td className="py-3">
-                    <select
-                      value={st.groupId ?? ""}
-                      onChange={(e) => changeStudentGroup(st.id, e.target.value)}
-                      className="rounded-lg border border-orange-200 bg-[#FFFBF7] px-2 py-1 text-xs font-semibold outline-none dark:border-zinc-700 dark:bg-zinc-950"
-                    >
-                      <option value="">Без группы</option>
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-3 font-mono text-xs text-zinc-500">
-                    {st.linkCode ?? "—"}
-                  </td>
-                  <td className="py-3">{st.attendance}</td>
-                  <td className="py-3">{st.hwDone}</td>
-                  <td className="py-3 font-semibold text-indigo-500">
-                    {st.coins} CC
-                  </td>
-                  <td className="py-3 font-bold text-orange-500">{st.xp} XP</td>
-                  <td className="py-3">
-                    <button
-                      type="button"
-                      onClick={() => resetStudentPassword(st)}
-                      className="cursor-pointer rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
-                    >
-                      Сбросить пароль
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Homework Queue */}
-      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Очередь проверки домашних заданий</h2>
-        <div className="mt-4 space-y-3">
-          {homeworks.map((hw) => (
-            <div
-              key={hw.id}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-orange-500">
-                    {hw.student?.name ?? "Ученик"} · Урок {hw.lessonNumber}
-                  </span>
-                  <span className="rounded-full bg-zinc-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                    {hw.status}
-                  </span>
-                </div>
-                <div className="mt-1 font-bold">{hw.title}</div>
-                {hw.submissionText && (
-                  <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    Ответ: {hw.submissionText}
-                  </p>
-                )}
-                {hw.submissionCode && (
-                  <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-900 p-2.5 font-mono text-[11px] text-orange-300">
-                    {hw.submissionCode}
-                  </pre>
-                )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => markAttendance(true)}
+                  className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  Был на уроке (+50 XP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => markAttendance(false)}
+                  className="cursor-pointer rounded-xl border border-orange-200 px-4 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
+                >
+                  Отсутствовал
+                </button>
               </div>
+            </div>
 
-              {hw.status === "approved" ? (
-                <span className="self-start rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                  Принято (+{hw.xp} XP)
-                  {hw.teacherComment ? ` · «${hw.teacherComment}»` : ""}
-                </span>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={comments[hw.id] ?? ""}
-                    onChange={(e) =>
-                      setComments((prev) => ({
-                        ...prev,
-                        [hw.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="Комментарий ученику..."
-                    className="min-w-[200px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => reviewHomework(hw.id, "approve", 0)}
-                    className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+            <form
+              onSubmit={publishNews}
+              className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <h2 className="font-bold">Опубликовать новость в ленту школы</h2>
+              <input
+                type="text"
+                value={newsText}
+                onChange={(e) => setNewsText(e.target.value)}
+                placeholder="Например: Завтра в 18:00 защита проектов!"
+                className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <button
+                type="submit"
+                className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+              >
+                Опубликовать новость
+              </button>
+            </form>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Link
+              href="/app/lessons"
+              className="rounded-2xl border border-orange-100 bg-white p-4 transition hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div className="text-xs font-bold text-indigo-500">Программа</div>
+              <div className="mt-1 font-bold">Уроки и конспекты ({lessons.length})</div>
+              <div className="mt-0.5 text-xs text-zinc-500">
+                Добавить урок или открыть карту курса
+              </div>
+            </Link>
+            <Link
+              href="/app/calls"
+              className="rounded-2xl border border-orange-100 bg-white p-4 transition hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div className="text-xs font-bold text-orange-500">Эфир</div>
+              <div className="mt-1 font-bold">Видеозвонок LiveKit</div>
+              <div className="mt-0.5 text-xs text-zinc-500">
+                Запустить занятие с группой
+              </div>
+            </Link>
+            <Link
+              href="/app/messages"
+              className="rounded-2xl border border-orange-100 bg-white p-4 transition hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                Связь
+              </div>
+              <div className="mt-1 font-bold">Мессенджер</div>
+              <div className="mt-0.5 text-xs text-zinc-500">
+                Чаты групп и личные сообщения 1-на-1
+              </div>
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: GROUPS, LEADS & STUDENTS */}
+      {activeTab === "students" && (
+        <div className="space-y-6">
+          {/* Create Group + Active Groups */}
+          <div className="grid gap-5 lg:grid-cols-12">
+            <form
+              onSubmit={createGroup}
+              className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <h2 className="font-bold">Создать новую группу</h2>
+              <input
+                type="text"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="Название (например, Пилот-2)"
+                className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <input
+                type="text"
+                value={newGroupSchedule}
+                onChange={(e) => setNewGroupSchedule(e.target.value)}
+                placeholder="Расписание (например, Вт / Пт · 17:00)"
+                className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <button
+                type="submit"
+                className="w-full cursor-pointer rounded-xl bg-orange-500 py-2.5 text-sm font-semibold text-white hover:bg-orange-600"
+              >
+                Создать группу
+              </button>
+            </form>
+
+            <div className="rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="font-bold">Мои группы ({groups.length})</h2>
+              <div className="mt-4 space-y-3">
+                {groups.length === 0 && (
+                  <p className="text-xs text-zinc-500">Группы ещё не созданы.</p>
+                )}
+                {groups.map((g) => (
+                  <div
+                    key={g.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
                   >
-                    Зачесть (+{hw.xp} XP)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reviewHomework(hw.id, "approve", 30)}
-                    className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Креатив (+{hw.xp + 30} XP)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reviewHomework(hw.id, "revision")}
-                    className="cursor-pointer rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
-                  >
-                    На доработку
-                  </button>
+                    <div>
+                      <div className="font-bold">{g.name}</div>
+                      <div className="text-xs text-zinc-500">
+                        {g.schedule} · Учеников: {g.studentsCount}
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-orange-500/10 px-3 py-1 font-mono text-xs font-bold text-orange-600 dark:text-orange-400">
+                      Код: {g.inviteCode}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Trial Leads from Landing Page */}
+          <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 className="font-bold">Заявки на пробный урок с лендинга ({leads.length})</h2>
+            <div className="mt-4 space-y-2.5">
+              {leads.length === 0 && (
+                <p className="text-xs text-zinc-500">Новых заявок пока нет.</p>
+              )}
+              {leads.map((lead) => (
+                <div
+                  key={lead.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <div>
+                    <span className="font-bold">{lead.parentName}</span> · Ребёнок:{" "}
+                    {lead.childName} ({lead.childAge}) · Контакт:{" "}
+                    <span className="font-mono text-orange-600 dark:text-orange-400">
+                      {lead.contact}
+                    </span>{" "}
+                    · Тариф: {lead.plan === "extended" ? "С Коди-ботом" : "Базовый"}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {lead.status !== "enrolled" && (
+                      <button
+                        type="button"
+                        onClick={() => startEnrollFromLead(lead)}
+                        className="cursor-pointer rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
+                      >
+                        Зачислить ученика
+                      </button>
+                    )}
+                    <select
+                      value={lead.status}
+                      onChange={(e) => updateLeadStatus(lead.id, e.target.value)}
+                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                      <option value="new">Новая</option>
+                      <option value="contacted">Связались</option>
+                      <option value="enrolled">Зачислен</option>
+                    </select>
+                  </div>
                 </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Enroll Student & Issue Credentials */}
+          <div
+            id="enroll-student-card"
+            className="space-y-4 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold">
+                  Зачислить ученика и выдать доступы родителю
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  После созвона с родителем создайте аккаунт ученика, добавьте его в группу и отправьте логин/пароль.
+                </p>
+              </div>
+              {enrollLeadId && (
+                <button
+                  type="button"
+                  onClick={() => setEnrollLeadId(null)}
+                  className="cursor-pointer text-xs font-semibold text-orange-500 hover:underline"
+                >
+                  Отвязать заявку
+                </button>
               )}
             </div>
-          ))}
-        </div>
-      </div>
-      {/* Teacher Account Security */}
-      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-bold">Безопасность моего аккаунта</h2>
-        <p className="mt-1 text-xs text-zinc-500">
-          Смена пароля немедленно завершает все старые активные сессии на других устройствах.
-        </p>
-        {passNotice && (
-          <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300">
-            {passNotice}
+
+            <form onSubmit={enrollStudent} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <input
+                type="text"
+                required
+                value={enrollName}
+                onChange={(e) => setEnrollName(e.target.value)}
+                placeholder="Имя ученика (напр. Егор С.)"
+                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <input
+                type="email"
+                required
+                value={enrollEmail}
+                onChange={(e) => setEnrollEmail(e.target.value)}
+                placeholder="Email для входа"
+                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <input
+                type="text"
+                value={enrollPassword}
+                onChange={(e) => setEnrollPassword(e.target.value)}
+                placeholder="Пароль (авто, если пусто)"
+                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <select
+                value={enrollGroupId}
+                onChange={(e) => setEnrollGroupId(e.target.value)}
+                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <select
+                  value={enrollPlan}
+                  onChange={(e) =>
+                    setEnrollPlan(e.target.value === "basic" ? "basic" : "extended")
+                  }
+                  className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <option value="extended">С Коди-ботом</option>
+                  <option value="basic">Базовый</option>
+                </select>
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                >
+                  Создать
+                </button>
+              </div>
+            </form>
+
+            {issuedCredentials && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">
+                    Готово! Данные для входа ученика ({issuedCredentials.name}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyCredentials}
+                    className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-700"
+                  >
+                    {copiedCreds ? "Скопировано!" : "Скопировать для родителя"}
+                  </button>
+                </div>
+                <div className="mt-2 grid gap-1 font-mono text-[11px] sm:grid-cols-2">
+                  <div>Логин: {issuedCredentials.email}</div>
+                  <div>Пароль: {issuedCredentials.password}</div>
+                  <div>Группа: {issuedCredentials.groupName}</div>
+                  <div>Код родителя: {issuedCredentials.linkCode}</div>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-        <form
-          onSubmit={handleChangeOwnPassword}
-          className="mt-3 grid gap-3 sm:grid-cols-3"
-        >
-          <input
-            type="password"
-            required
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Текущий пароль"
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Новый пароль (от 8 симв., буква+цифра)"
-            className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
-          />
-          <button
-            type="submit"
-            className="cursor-pointer rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+
+          {/* Student Stats Table */}
+          <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 className="font-bold">Ученики и группы ({studentStats.length})</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
+                    <th className="pb-2">Ученик</th>
+                    <th className="pb-2">Группа</th>
+                    <th className="pb-2">Код родителя</th>
+                    <th className="pb-2">Посещаемость</th>
+                    <th className="pb-2">Принято ДЗ</th>
+                    <th className="pb-2">Монеты</th>
+                    <th className="pb-2">Опыт</th>
+                    <th className="pb-2">Безопасность</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
+                  {studentStats.map((st) => (
+                    <tr key={st.id}>
+                      <td className="py-3">
+                        <div className="font-semibold">{st.name}</div>
+                        <div className="font-mono text-[11px] text-zinc-400">
+                          {st.email}
+                        </div>
+                      </td>
+                      <td className="py-3">
+                        <select
+                          value={st.groupId ?? ""}
+                          onChange={(e) => changeStudentGroup(st.id, e.target.value)}
+                          className="rounded-lg border border-orange-200 bg-[#FFFBF7] px-2 py-1 text-xs font-semibold outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                        >
+                          <option value="">Без группы</option>
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-3 font-mono text-xs text-zinc-500">
+                        {st.linkCode ?? "—"}
+                      </td>
+                      <td className="py-3">{st.attendance}</td>
+                      <td className="py-3">{st.hwDone}</td>
+                      <td className="py-3 font-semibold text-indigo-500">
+                        {st.coins} CC
+                      </td>
+                      <td className="py-3 font-bold text-orange-500">{st.xp} XP</td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          onClick={() => resetStudentPassword(st)}
+                          className="cursor-pointer rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
+                        >
+                          Сбросить пароль
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: HOMEWORK QUEUE */}
+      {activeTab === "homeworks" && (
+        <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h2 className="font-bold">Очередь проверки домашних заданий</h2>
+          <div className="mt-4 space-y-3">
+            {homeworks.length === 0 && (
+              <p className="text-xs text-zinc-500">Домашних заданий пока нет.</p>
+            )}
+            {homeworks.map((hw) => (
+              <div
+                key={hw.id}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-orange-500">
+                      {hw.student?.name ?? "Ученик"} · Урок {hw.lessonNumber}
+                    </span>
+                    <span className="rounded-full bg-zinc-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                      {hw.status}
+                    </span>
+                  </div>
+                  <div className="mt-1 font-bold">{hw.title}</div>
+                  {hw.submissionText && (
+                    <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                      Ответ: {hw.submissionText}
+                    </p>
+                  )}
+                  {hw.submissionCode && (
+                    <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-900 p-2.5 font-mono text-[11px] text-orange-300">
+                      {hw.submissionCode}
+                    </pre>
+                  )}
+                </div>
+
+                {hw.status === "approved" ? (
+                  <span className="self-start rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    Принято (+{hw.xp} XP)
+                    {hw.teacherComment ? ` · «${hw.teacherComment}»` : ""}
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={comments[hw.id] ?? ""}
+                      onChange={(e) =>
+                        setComments((prev) => ({
+                          ...prev,
+                          [hw.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Комментарий ученику..."
+                      className="min-w-[200px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => reviewHomework(hw.id, "approve", 0)}
+                      className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                    >
+                      Зачесть (+{hw.xp} XP)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reviewHomework(hw.id, "approve", 30)}
+                      className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Креатив (+{hw.xp + 30} XP)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reviewHomework(hw.id, "revision")}
+                      className="cursor-pointer rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
+                    >
+                      На доработку
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: TEACHER ACCOUNT SECURITY */}
+      {activeTab === "security" && (
+        <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h2 className="font-bold">Безопасность моего аккаунта</h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            Смена пароля немедленно завершает все старые активные сессии на других устройствах.
+          </p>
+          {passNotice && (
+            <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300">
+              {passNotice}
+            </div>
+          )}
+          <form
+            onSubmit={handleChangeOwnPassword}
+            className="mt-3 grid gap-3 sm:grid-cols-3"
           >
-            Обновить пароль
-          </button>
-        </form>
-      </div>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Текущий пароль"
+              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Новый пароль (от 8 симв., буква+цифра)"
+              className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+            />
+            <button
+              type="submit"
+              className="cursor-pointer rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+            >
+              Обновить пароль
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
