@@ -34,15 +34,26 @@ interface ChildData {
 }
 
 export default function ParentPage() {
+  const [childrenList, setChildrenList] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+  const [selectedChildId, setSelectedChildId] = useState<string>("");
   const [child, setChild] = useState<ChildData | null>(null);
   const [linkCode, setLinkCode] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadChild = useCallback(async () => {
-    const res = await fetch("/api/parent/dashboard", { cache: "no-store" });
+  const loadChild = useCallback(async (childId?: string) => {
+    const query = childId ? `?childId=${encodeURIComponent(childId)}` : "";
+    const res = await fetch(`/api/parent/dashboard${query}`, {
+      cache: "no-store",
+    });
     if (!res.ok) return;
     const data = await res.json();
+    setChildrenList(data.childrenList ?? []);
     setChild(data.child ?? null);
+    if (data.child?.id) {
+      setSelectedChildId(data.child.id);
+    }
     if (data.child?.linkCode) {
       setLinkCode(data.child.linkCode);
     }
@@ -54,7 +65,11 @@ export default function ParentPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data) return;
+        setChildrenList(data.childrenList ?? []);
         setChild(data.child ?? null);
+        if (data.child?.id) {
+          setSelectedChildId(data.child.id);
+        }
         if (data.child?.linkCode) {
           setLinkCode(data.child.linkCode);
         }
@@ -87,7 +102,7 @@ export default function ParentPage() {
     const res = await fetch("/api/parent/dashboard", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ plan, childId: selectedChildId || undefined }),
     });
     if (res.ok) {
       setNotice(
@@ -95,7 +110,7 @@ export default function ParentPage() {
           plan === "extended" ? "Расширенный (с Коди-ботом)" : "Базовый"
         }»`
       );
-      await loadChild();
+      await loadChild(selectedChildId || undefined);
     }
   };
 
@@ -164,6 +179,26 @@ export default function ParentPage() {
       {notice && (
         <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs font-semibold text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
           {notice}
+        </div>
+      )}
+
+      {childrenList.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-zinc-500">Дети:</span>
+          {childrenList.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => loadChild(c.id)}
+              className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                selectedChildId === c.id
+                  ? "bg-orange-500 text-white"
+                  : "border border-orange-200 bg-white text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
         </div>
       )}
 

@@ -96,9 +96,24 @@ export async function PATCH(req: Request) {
     const updated = await prisma.lesson.update({
       where: { id: lesson.id },
       data: {
+        number: body?.number ? Number(body.number) : lesson.number,
+        module: body?.module ? String(body.module).trim() : lesson.module,
+        title: body?.title ? String(body.title).trim() : lesson.title,
+        date: body?.date ? String(body.date).trim() : lesson.date,
+        summary: body?.summary ? String(body.summary).trim() : lesson.summary,
+        promptExample:
+          body?.promptExample !== undefined
+            ? String(body.promptExample).trim()
+            : lesson.promptExample,
+        codeExample:
+          body?.codeExample !== undefined
+            ? String(body.codeExample)
+            : lesson.codeExample,
         status: body?.status ? String(body.status) : lesson.status,
         zoomUrl:
-          body?.zoomUrl !== undefined ? String(body.zoomUrl) : lesson.zoomUrl,
+          body?.zoomUrl !== undefined
+            ? String(body.zoomUrl).trim() || null
+            : lesson.zoomUrl,
       },
     });
     return NextResponse.json({ lesson: updated });
@@ -131,4 +146,27 @@ export async function PATCH(req: Request) {
   }
 
   return NextResponse.json({ awarded: false });
+}
+
+export async function DELETE(req: Request) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json(
+      { error: "Удалять уроки может только преподаватель" },
+      { status: 403 }
+    );
+  }
+
+  const { searchParams } = new URL(req.url);
+  const lessonId = searchParams.get("lessonId") ?? "";
+  if (!lessonId) {
+    return NextResponse.json({ error: "Укажите lessonId" }, { status: 400 });
+  }
+
+  await prisma.$transaction([
+    prisma.attendance.deleteMany({ where: { lessonId } }),
+    prisma.lesson.delete({ where: { id: lessonId } }),
+  ]);
+
+  return NextResponse.json({ ok: true });
 }
