@@ -65,6 +65,7 @@ export default function Home() {
               </button>
               <Link
                 href="/app"
+                prefetch={false}
                 className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"
               >
                 Войти в платформу

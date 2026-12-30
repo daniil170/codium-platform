@@ -7,7 +7,6 @@ import {
   useEffect,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
 import type { UserRole } from "@/lib/auth";
 
 export interface AuthUser {
@@ -56,7 +55,6 @@ const UserContext = createContext<UserContextValue>({
 });
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -97,9 +95,8 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
-    router.push("/login");
-    router.refresh();
-  }, [router]);
+    window.location.assign("/login");
+  }, []);
 
   const switchDemoRole = useCallback(
     async (role: UserRole) => {
@@ -118,12 +115,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       });
       if (res.ok) {
         const data = await res.json();
-        await refreshUser();
-        router.push(data.redirectTo || "/app");
-        router.refresh();
+        window.location.assign(data.redirectTo || "/app");
       }
     },
-    [refreshUser, router]
+    []
   );
 
   return (

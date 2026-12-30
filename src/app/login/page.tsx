@@ -2,11 +2,10 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { RobotIcon } from "@/components/RobotIcon";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next");
 
@@ -17,6 +16,10 @@ function LoginForm() {
 
   const submitLogin = async (loginEmail: string, loginPass: string) => {
     setError(null);
+    if (!loginEmail.trim() || !loginPass) {
+      setError("Введите email и пароль или нажмите кнопку быстрого входа ниже.");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/auth/login", {
@@ -31,8 +34,7 @@ function LoginForm() {
       }
       const target =
         nextPath && nextPath.startsWith("/app") ? nextPath : data.redirectTo;
-      router.push(target);
-      router.refresh();
+      window.location.assign(target);
     } catch {
       setError("Не удалось подключиться к серверу");
     } finally {
@@ -67,7 +69,7 @@ function LoginForm() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <label className="block">
           <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
             Email

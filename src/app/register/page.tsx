@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { RobotIcon } from "@/components/RobotIcon";
 import type { UserRole } from "@/lib/auth";
 
 export default function RegisterPage() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,8 +30,7 @@ export default function RegisterPage() {
         setError(data.error || "Ошибка регистрации");
         return;
       }
-      router.push(data.redirectTo || "/app");
-      router.refresh();
+      window.location.assign(data.redirectTo || "/app");
     } catch {
       setError("Не удалось подключиться к серверу");
     } finally {
