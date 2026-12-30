@@ -24,6 +24,7 @@ export async function resetDatabase(): Promise<void> {
     prisma.userPurchase.deleteMany(),
     prisma.shopItem.deleteMany(),
     prisma.savedPrompt.deleteMany(),
+    prisma.projectReaction.deleteMany(),
     prisma.portfolioProject.deleteMany(),
     prisma.homework.deleteMany(),
     prisma.lesson.deleteMany(),
@@ -452,8 +453,26 @@ async function runSeed() {
         lesson: "Урок 4",
         description:
           "Интерактивная история из 4 сцен с персонажами, созданными по промптам.",
-        code: "",
+        code: `<div style="padding:20px;border:2px solid #6366f1;border-radius:16px;background:#eef2ff;"><h3>Космический комикс</h3><p>Робот Коди открывает новую планету!</p></div>`,
         studentId: artem.id,
+      },
+      {
+        title: "Космо-кликер звёзд",
+        type: "HTML / CSS / JS",
+        lesson: "Урок 11",
+        description:
+          "Мини-игра кликер от Софии: собирай звёзды и меняй фон космоса.",
+        code: `<div style="padding:24px;text-align:center;background:#0f172a;color:#fff;border-radius:16px;"><h3>Кликер Софии ⭐</h3><button onclick="this.textContent='Поймано! 🚀'" style="background:#f97316;color:#fff;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">Кликнуть</button></div>`,
+        studentId: sofia.id,
+      },
+      {
+        title: "Сайт про динозавров",
+        type: "HTML / CSS",
+        lesson: "Урок 7",
+        description:
+          "Энциклопедия Максима про тираннозавра и трицератопса с кнопкой фактов.",
+        code: `<div style="padding:20px;background:#ecfdf5;border-radius:16px;"><h3>Мир динозавров 🦕</h3><p>Тираннозавр жил 66 млн лет назад!</p></div>`,
+        studentId: maksim.id,
       },
     ],
   });

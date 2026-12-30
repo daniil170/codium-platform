@@ -38,6 +38,7 @@ model User {
   activities   ActivityLog[]
   attendances  Attendance[]
   savedPrompts SavedPrompt[]
+  reactions    ProjectReaction[]
 }
 
 model Group {
@@ -98,6 +99,8 @@ model PortfolioProject {
 
   studentId String
   student   User   @relation(fields: [studentId], references: [id])
+
+  reactions ProjectReaction[]
 }
 
 model ShopItem {
@@ -222,4 +225,17 @@ model SavedPrompt {
 
   studentId String
   student   User   @relation(fields: [studentId], references: [id])
+}
+
+model ProjectReaction {
+  id        String   @id @default(cuid())
+  type      String   // "idea" | "design" | "prompt"
+  createdAt DateTime @default(now())
+
+  projectId String
+  project   PortfolioProject @relation(fields: [projectId], references: [id])
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@unique([projectId, userId, type])
 }

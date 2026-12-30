@@ -33,10 +33,44 @@ export async function GET() {
       ? user.children[0].id
       : user.id;
 
-  const projects = await prisma.portfolioProject.findMany({
-    where: { studentId: targetStudentId },
-    orderBy: { createdAt: "desc" },
+  const [projects, allProjects] = await Promise.all([
+    prisma.portfolioProject.findMany({
+      where: { studentId: targetStudentId },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.portfolioProject.findMany({
+      include: {
+        student: { select: { id: true, name: true } },
+        reactions: { select: { userId: true, type: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  const showcase = allProjects.map((p) => {
+    const counts = { idea: 0, design: 0, prompt: 0 };
+    const myReactions: string[] = [];
+    for (const r of p.reactions) {
+      if (r.type === "idea" || r.type === "design" || r.type === "prompt") {
+        counts[r.type] += 1;
+      }
+      if (r.userId === user.id) {
+        myReactions.push(r.type);
+      }
+    }
+    return {
+      id: p.id,
+      title: p.title,
+      type: p.type,
+      lesson: p.lesson,
+      description: p.description,
+      code: p.code,
+      authorName: p.student.name,
+      isMine: p.studentId === user.id,
+      counts,
+      myReactions,
+    };
   });
 
-  return NextResponse.json({ members, projects });
+  return NextResponse.json({ members, projects, showcase });
 }

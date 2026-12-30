@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, setSessionCookie, type UserRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resetDatabase } from "@/lib/seed";
 
@@ -103,6 +103,19 @@ export async function POST(req: Request) {
 
   if (action === "reset_db") {
     await resetDatabase();
+    const reseeded =
+      (await prisma.user.findUnique({ where: { email: user.email } })) ??
+      (await prisma.user.findUnique({
+        where: { email: "student@codium.school" },
+      }));
+    if (reseeded) {
+      await setSessionCookie({
+        userId: reseeded.id,
+        role: reseeded.role as UserRole,
+        email: reseeded.email,
+        name: reseeded.name,
+      });
+    }
     return NextResponse.json({
       ok: true,
       message: "База данных SQLite сброшена и заполнена стартовыми данными!",
