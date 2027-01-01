@@ -611,7 +611,7 @@ export default function TeacherPage() {
 
           {/* Trial Leads from Landing Page */}
           <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-            <h2 className="font-bold">Заявки на пробный урок с лендинга ({leads.length})</h2>
+            <h2 className="font-bold">Заявки на бесплатный пробный курс с лендинга ({leads.length})</h2>
             <div className="mt-4 space-y-2.5">
               {leads.length === 0 && (
                 <p className="text-xs text-zinc-500">Новых заявок пока нет.</p>

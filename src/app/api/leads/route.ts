@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parentName = String(body?.parentName ?? "").trim().slice(0, 80);
     const childName = String(body?.childName ?? "").trim().slice(0, 80);
-    const childAge = String(body?.childAge ?? "3–4 класс")
+    const childAge = String(body?.childAge ?? "4–6 класс")
       .trim()
       .slice(0, 40);
     const contact = String(body?.contact ?? "").trim().slice(0, 120);
