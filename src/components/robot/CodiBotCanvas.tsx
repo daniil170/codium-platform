@@ -26,6 +26,10 @@ export interface CodiBotCanvasProps {
   triggerQuirk?: { quirk: IdleQuirk; id: number } | null;
   /** Позиция камеры по умолчанию */
   cameraPosition?: [number, number, number];
+  /** Сохранять буфер WebGL для скриншотов / печати */
+  preserveDrawingBuffer?: boolean;
+  /** Колбэк для получения PNG-снимка 3D-робота (например, для PDF/печати) */
+  onSnapshot?: (dataUrl: string) => void;
   /** Клик по роботу */
   onClick?: () => void;
   className?: string;
@@ -39,6 +43,8 @@ export function CodiBotCanvas({
   enableOrbit = false,
   triggerQuirk = null,
   cameraPosition = [0.55, 1.55, 3.65],
+  preserveDrawingBuffer = false,
+  onSnapshot,
   onClick,
   className = "w-full h-full",
 }: CodiBotCanvasProps) {
@@ -76,6 +82,7 @@ export function CodiBotCanvas({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
+      preserveDrawingBuffer,
       powerPreference: "high-performance",
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -137,6 +144,8 @@ export function CodiBotCanvas({
 
     let rafId = 0;
     let prev = performance.now();
+    let frameCount = 0;
+    let snapshotCaptured = false;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
@@ -158,6 +167,20 @@ export function CodiBotCanvas({
       });
 
       renderer.render(scene, camera);
+      frameCount += 1;
+      if (
+        onSnapshot &&
+        preserveDrawingBuffer &&
+        !snapshotCaptured &&
+        frameCount === 12
+      ) {
+        snapshotCaptured = true;
+        try {
+          onSnapshot(renderer.domElement.toDataURL("image/png"));
+        } catch {
+          // ignore snapshot error
+        }
+      }
     };
 
     rafId = requestAnimationFrame(tick);

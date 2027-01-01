@@ -42,6 +42,7 @@ model User {
   attendances  Attendance[]
   savedPrompts SavedPrompt[]
   reactions    ProjectReaction[]
+  certificates Certificate[]
 }
 
 model Group {
@@ -245,4 +246,26 @@ model ProjectReaction {
   user      User             @relation(fields: [userId], references: [id])
 
   @@unique([projectId, userId, type])
+}
+
+model Certificate {
+  id                String   @id @default(cuid())
+  certificateNumber String   @unique
+  studentName       String
+  courseTitle       String   @default("«Основы ИИ, промпт-инжиниринга и веб-разработки»")
+  trackBadge        String   @default("AI & CODING · JUNIOR TRACK")
+  skillsJson        String   @default("[\"Промпт-инжиниринг\",\"Безопасность с ИИ\",\"HTML / CSS / JS\",\"Презентация проектов\"]")
+  projectsCount     Int      @default(0)
+  projectsSummary   String   @default("Интерактивный комикс, сайт-визитка и веб-игра")
+  lessonsSummary    String   @default("16 уроков · 8 недель")
+  lessonsSub        String   @default("Живые занятия с наставником + AI-песочница")
+  achievementTitle  String   @default("Финалист Demo Day")
+  xpSnapshot        Int      @default(0)
+  issuedDateLabel   String
+  issuedByName      String   @default("Ivakin Daniil")
+  issuedByRole      String   @default("Co-founder & CEO")
+  issuedAt          DateTime @default(now())
+
+  studentId String
+  student   User   @relation(fields: [studentId], references: [id])
 }

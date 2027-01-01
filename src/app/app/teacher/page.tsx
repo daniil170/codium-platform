@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { CertificateCard } from "@/components/CertificateCard";
+import type { CertificateRecord } from "@/lib/certificate";
 
 interface GroupItem {
   id: string;
@@ -103,40 +105,76 @@ export default function TeacherPage() {
   const [passNotice, setPassNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    "overview" | "homeworks" | "students" | "security"
+    "overview" | "homeworks" | "students" | "certificates" | "security"
   >("overview");
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Certificates management
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
+  const [certStudentId, setCertStudentId] = useState("");
+  const [certCourseTitle, setCertCourseTitle] = useState(
+    "Программирование и ИИ с нуля"
+  );
+  const [certAchievement, setCertAchievement] = useState(
+    "Выполнены и защищены все учебные проекты"
+  );
+  const [certIssuerName, setCertIssuerName] = useState("Ivakin Daniil");
+  const [issuingCert, setIssuingCert] = useState(false);
+  const [previewCert, setPreviewCert] = useState<CertificateRecord | null>(
+    null
+  );
+
   const loadDashboard = useCallback(async () => {
-    const res = await fetch("/api/teacher/dashboard", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    setSummary(data.summary);
-    setGroups(data.groups ?? []);
-    setStudentStats(data.studentStats ?? []);
-    setHomeworks(data.homeworks ?? []);
-    setLessons(data.lessons ?? []);
-    setLeads(data.leads ?? []);
-    setAttLessonId((prev) => prev || data.lessons?.[0]?.id || "");
-    setAttStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
-    setEnrollGroupId((prev) => prev || data.groups?.[0]?.id || "");
+    const [res, certRes] = await Promise.all([
+      fetch("/api/teacher/dashboard", { cache: "no-store" }),
+      fetch("/api/certificates", { cache: "no-store" }),
+    ]);
+    if (res.ok) {
+      const data = await res.json();
+      setSummary(data.summary);
+      setGroups(data.groups ?? []);
+      setStudentStats(data.studentStats ?? []);
+      setHomeworks(data.homeworks ?? []);
+      setLessons(data.lessons ?? []);
+      setLeads(data.leads ?? []);
+      setAttLessonId((prev) => prev || data.lessons?.[0]?.id || "");
+      setAttStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
+      setCertStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
+      setEnrollGroupId((prev) => prev || data.groups?.[0]?.id || "");
+    }
+    if (certRes.ok) {
+      const certData = await certRes.json();
+      setCertificates(certData.certificates ?? []);
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/teacher/dashboard", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setSummary(data.summary);
-        setGroups(data.groups ?? []);
-        setStudentStats(data.studentStats ?? []);
-        setHomeworks(data.homeworks ?? []);
-        setLessons(data.lessons ?? []);
-        setLeads(data.leads ?? []);
-        setAttLessonId(data.lessons?.[0]?.id || "");
-        setAttStudentId(data.studentStats?.[0]?.id || "");
-        setEnrollGroupId(data.groups?.[0]?.id || "");
+    Promise.all([
+      fetch("/api/teacher/dashboard", { cache: "no-store" }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+      fetch("/api/certificates", { cache: "no-store" }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+    ])
+      .then(([data, certData]) => {
+        if (!active) return;
+        if (data) {
+          setSummary(data.summary);
+          setGroups(data.groups ?? []);
+          setStudentStats(data.studentStats ?? []);
+          setHomeworks(data.homeworks ?? []);
+          setLessons(data.lessons ?? []);
+          setLeads(data.leads ?? []);
+          setAttLessonId(data.lessons?.[0]?.id || "");
+          setAttStudentId(data.studentStats?.[0]?.id || "");
+          setCertStudentId(data.studentStats?.[0]?.id || "");
+          setEnrollGroupId(data.groups?.[0]?.id || "");
+        }
+        if (certData) {
+          setCertificates(certData.certificates ?? []);
+        }
       })
       .catch(() => {});
     return () => {
@@ -357,6 +395,50 @@ export default function TeacherPage() {
   const pendingHwCount = homeworks.filter((h) => h.status === "review").length;
   const newLeadsCount = leads.filter((l) => l.status === "new").length;
 
+  const issueCertificate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!certStudentId || issuingCert) return;
+    setIssuingCert(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/certificates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId: certStudentId,
+          courseTitle: certCourseTitle.trim(),
+          achievementTitle: certAchievement.trim(),
+          issuedByName: certIssuerName.trim() || "Ivakin Daniil",
+          issuedByRole: "Преподаватель курса",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || "Не удалось выдать сертификат");
+        return;
+      }
+      setNotice(
+        `Сертификат ${data.certificate.certificateNumber} выдан ученику ${data.certificate.studentName} и сохранён в его профиле!`
+      );
+      setPreviewCert(data.certificate);
+      await loadDashboard();
+    } finally {
+      setIssuingCert(false);
+    }
+  };
+
+  const revokeCertificate = async (id: string, number: string) => {
+    const res = await fetch(
+      `/api/certificates?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      if (previewCert?.id === id) setPreviewCert(null);
+      setNotice(`Сертификат ${number} отозван.`);
+      await loadDashboard();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -422,6 +504,10 @@ export default function TeacherPage() {
                   ? `Группы, заявки и ученики (+${newLeadsCount})`
                   : `Группы, заявки и ученики (${studentStats.length})`,
               highlight: newLeadsCount > 0,
+            },
+            {
+              id: "certificates",
+              label: `Сертификаты (${certificates.length})`,
             },
             { id: "security", label: "Безопасность" },
           ] as const
@@ -908,7 +994,196 @@ export default function TeacherPage() {
         </div>
       )}
 
-      {/* TAB 4: TEACHER ACCOUNT SECURITY */}
+      {/* TAB 4: CERTIFICATES ISSUANCE */}
+      {activeTab === "certificates" && (
+        <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-12">
+            <form
+              onSubmit={issueCertificate}
+              className="space-y-3 rounded-2xl border border-orange-200 bg-white p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div>
+                <h2 className="font-bold">Выдать сертификат об окончании</h2>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Сертификат получит уникальный номер, QR-код проверки на платформе и автоматически появится в профиле ученика и кабинете родителя.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Ученик
+                </label>
+                <select
+                  value={certStudentId}
+                  onChange={(e) => setCertStudentId(e.target.value)}
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  {studentStats.length === 0 && (
+                    <option value="">Нет учеников</option>
+                  )}
+                  {studentStats.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name} ({st.xp} XP · ДЗ: {st.hwDone})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Название курса на сертификате
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={certCourseTitle}
+                  onChange={(e) => setCertCourseTitle(e.target.value)}
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Итоговое достижение
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={certAchievement}
+                  onChange={(e) => setCertAchievement(e.target.value)}
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Подпись преподавателя
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={certIssuerName}
+                  onChange={(e) => setCertIssuerName(e.target.value)}
+                  placeholder="Ivakin Daniil"
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={!certStudentId || issuingCert}
+                className="w-full cursor-pointer rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-bold text-white hover:bg-orange-600 disabled:opacity-50"
+              >
+                {issuingCert
+                  ? "Выпускаем сертификат..."
+                  : "Выдать сертификат ученику"}
+              </button>
+            </form>
+
+            <div className="space-y-3 rounded-2xl border border-orange-100 bg-white p-5 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold">
+                  Выданные сертификаты ({certificates.length})
+                </h2>
+                <span className="text-xs text-zinc-400">
+                  QR ведёт на /cert/№
+                </span>
+              </div>
+
+              {certificates.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-orange-200 bg-[#FFFBF7] p-6 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+                  Пока не выдано ни одного сертификата. Выберите выпускника слева и нажмите «Выдать сертификат ученику».
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {certificates.map((cert) => (
+                    <div
+                      key={cert.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 bg-[#FFFBF7] p-3.5 dark:border-zinc-800 dark:bg-zinc-950"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-zinc-900 dark:text-white">
+                            {cert.studentName}
+                          </span>
+                          <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-orange-600 dark:text-orange-400">
+                            {cert.certificateNumber}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs text-zinc-500">
+                          {cert.courseTitle} · {cert.issuedDateLabel} ·{" "}
+                          {cert.xpSnapshot} XP · Преподаватель:{" "}
+                          {cert.issuedByName}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCert(cert)}
+                          className="cursor-pointer rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                          Предпросмотр
+                        </button>
+                        <Link
+                          href={`/cert/${cert.certificateNumber}`}
+                          target="_blank"
+                          className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+                        >
+                          PDF / Печать ↗
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            revokeCertificate(cert.id, cert.certificateNumber)
+                          }
+                          className="cursor-pointer rounded-xl border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                        >
+                          Отозвать
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {previewCert && (
+            <div className="space-y-3 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold">
+                    Предпросмотр сертификата {previewCert.certificateNumber}
+                  </h3>
+                  <p className="text-xs text-zinc-500">
+                    Ученик: {previewCert.studentName} · Готов к печати в формате A4 (альбомный)
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/cert/${previewCert.certificateNumber}`}
+                    target="_blank"
+                    className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-orange-600"
+                  >
+                    Открыть и распечатать / PDF →
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewCert(null)}
+                    className="cursor-pointer rounded-xl border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-500 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    Скрыть
+                  </button>
+                </div>
+              </div>
+              <CertificateCard certificate={previewCert} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: TEACHER ACCOUNT SECURITY */}
       {activeTab === "security" && (
         <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="font-bold">Безопасность моего аккаунта</h2>
