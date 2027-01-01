@@ -167,8 +167,15 @@ export default function Home() {
             </div>
 
             <div className="flex flex-col items-start justify-between gap-2 border-t border-orange-100 pt-5 text-xs sm:flex-row sm:items-center dark:border-zinc-800">
-              <p>© 2026 Codium School. Все права защищены.</p>
-              <p>Онлайн-школа ИИ и программирования для учеников 4–6 классов · Бесплатный пробный курс</p>
+              <p>© 2027 Codium School. Все права защищены.</p>
+              <div className="flex flex-wrap items-center gap-4 font-medium">
+                <Link href="/privacy" className="hover:text-orange-500">
+                  Политика конфиденциальности
+                </Link>
+                <Link href="/terms" className="hover:text-orange-500">
+                  Условия пользования
+                </Link>
+              </div>
             </div>
           </div>
         </footer>

@@ -13,6 +13,7 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -20,6 +21,12 @@ function LoginForm() {
     setError(null);
     if (!loginEmail.trim() || !loginPass) {
       setError("Введите email и пароль, выданные при зачислении.");
+      return;
+    }
+    if (!acceptedLegal) {
+      setError(
+        "Подтвердите согласие с Условиями пользования, Политикой конфиденциальности и использованием cookie."
+      );
       return;
     }
     setSubmitting(true);
@@ -98,6 +105,35 @@ function LoginForm() {
             placeholder="••••••••"
             className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
           />
+        </label>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-3 text-[11px] leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+          <input
+            type="checkbox"
+            required
+            checked={acceptedLegal}
+            onChange={(e) => setAcceptedLegal(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-orange-500"
+          />
+          <span>
+            Я согласен(а) с{" "}
+            <Link
+              href="/terms"
+              target="_blank"
+              className="font-bold text-orange-600 underline hover:text-orange-500 dark:text-orange-400"
+            >
+              Условиями пользования
+            </Link>
+            ,{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              className="font-bold text-orange-600 underline hover:text-orange-500 dark:text-orange-400"
+            >
+              Политикой конфиденциальности
+            </Link>{" "}
+            и использованием технических файлов cookie.
+          </span>
         </label>
 
         <button

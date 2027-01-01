@@ -47,10 +47,18 @@ export default function RegisterPage() {
           </Link>
         </div>
 
-        <div className="text-center text-xs text-zinc-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
           <Link href="/" className="hover:text-orange-500">
             ← На главную страницу
           </Link>
+          <div className="flex gap-3 font-semibold">
+            <Link href="/privacy" className="hover:text-orange-500">
+              Конфиденциальность
+            </Link>
+            <Link href="/terms" className="hover:text-orange-500">
+              Условия
+            </Link>
+          </div>
         </div>
       </div>
     </div>

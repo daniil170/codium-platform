@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 const GRADE_OPTIONS = ["4 класс", "5 класс", "6 класс"] as const;
@@ -13,6 +14,7 @@ export function TrialSignupSection() {
   const [contact, setContact] = useState("");
   const [studentConsent, setStudentConsent] = useState(false);
   const [parentConsent, setParentConsent] = useState(false);
+  const [legalConsent, setLegalConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,9 +33,9 @@ export function TrialSignupSection() {
       return;
     }
 
-    if (!studentConsent || !parentConsent) {
+    if (!studentConsent || !parentConsent || !legalConsent) {
       setError(
-        "Для участия в отборе нужно подтвердить согласие ученика и согласие родителей."
+        "Подтвердите согласие ученика, согласие родителей и принятие условий платформы."
       );
       return;
     }
@@ -55,6 +57,7 @@ export function TrialSignupSection() {
           childAge: childGrade,
           contact,
           plan: "extended",
+          acceptedLegal: true,
         }),
       });
       const data = await res.json();
@@ -70,6 +73,7 @@ export function TrialSignupSection() {
       setContact("");
       setStudentConsent(false);
       setParentConsent(false);
+      setLegalConsent(false);
     } catch {
       setError("Ошибка сети. Попробуйте ещё раз.");
     } finally {
@@ -293,6 +297,34 @@ export function TrialSignupSection() {
                     />
                     <span>
                       Есть <b>согласие родителей</b> на обучение и обратную связь (фидбек) по итогам бесплатного пробного курса.
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2 border-t border-orange-100 pt-2 dark:border-zinc-800">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={legalConsent}
+                      onChange={(e) => setLegalConsent(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-orange-500"
+                    />
+                    <span>
+                      Я принимаю{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        className="font-bold text-orange-600 underline hover:text-orange-500 dark:text-orange-400"
+                      >
+                        Условия пользования
+                      </Link>{" "}
+                      и{" "}
+                      <Link
+                        href="/privacy"
+                        target="_blank"
+                        className="font-bold text-orange-600 underline hover:text-orange-500 dark:text-orange-400"
+                      >
+                        Политику конфиденциальности
+                      </Link>
+                      .
                     </span>
                   </label>
                 </div>

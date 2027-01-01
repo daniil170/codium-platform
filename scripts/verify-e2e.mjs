@@ -112,9 +112,12 @@ async function runTests() {
     await waitForServer();
     console.log(`E2E server ready on ${BASE}`);
 
-    // 1. Health, PWA manifest/SW/offline & Auth Guard
+    // 1. Health, PWA manifest/SW/offline, Legal pages & Auth Guard
     const health = await fetch(`${BASE}/api/health`).then((r) => r.json());
     assert.equal(health.status, "ok");
+
+    assert.equal((await fetch(`${BASE}/privacy`)).status, 200);
+    assert.equal((await fetch(`${BASE}/terms`)).status, 200);
 
     const manifestRes = await fetch(`${BASE}/manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);
@@ -215,8 +218,20 @@ async function runTests() {
       childName: "Тимур",
       childAge: "4 класс",
       contact: "@aigul_test",
+      acceptedLegal: true,
     });
     assert.equal(badLead.status, 400);
+
+    const noLegalLead = await anon.json("/api/leads", {
+      parentFirstName: "Айгуль",
+      parentLastName: "Серикова",
+      childFirstName: "Тимур",
+      childLastName: "Сериков",
+      childAge: "5 класс",
+      contact: "@aigul_serikova",
+      acceptedLegal: false,
+    });
+    assert.equal(noLegalLead.status, 400);
 
     const leadRes = await anon.json("/api/leads", {
       parentFirstName: "Айгуль",
@@ -226,6 +241,7 @@ async function runTests() {
       childAge: "5 класс",
       contact: "@aigul_serikova",
       plan: "extended",
+      acceptedLegal: true,
     });
     assert.equal(leadRes.status, 200);
     assert.equal(leadRes.data.lead.parentName, "Айгуль Серикова");
