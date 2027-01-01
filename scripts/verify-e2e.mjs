@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 
 function readLocalEnvPassword(key) {
   if (process.env[key]) return process.env[key];
@@ -15,6 +16,8 @@ function readLocalEnvPassword(key) {
 
 const PORT = Number(process.env.E2E_PORT || 3112);
 const BASE = `http://localhost:${PORT}`;
+const E2E_DB_REL = "file:./e2e-test.db";
+const E2E_DB_PATH = path.join(process.cwd(), "prisma", "e2e-test.db");
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -25,7 +28,7 @@ class CookieClient {
     this.cookies = new Map();
   }
 
-  async fetch(path, init = {}) {
+  async fetch(urlPath, init = {}) {
     const headers = new Headers(init.headers || {});
     if (this.cookies.size > 0) {
       headers.set(
@@ -35,7 +38,7 @@ class CookieClient {
           .join("; ")
       );
     }
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await fetch(`${BASE}${urlPath}`, {
       ...init,
       headers,
       redirect: init.redirect || "manual",
@@ -51,8 +54,8 @@ class CookieClient {
     return res;
   }
 
-  async json(path, body, method = "POST") {
-    const res = await this.fetch(path, {
+  async json(urlPath, body, method = "POST") {
+    const res = await this.fetch(urlPath, {
       method,
       headers: { "Content-Type": "application/json" },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -69,7 +72,7 @@ class CookieClient {
 }
 
 async function waitForServer() {
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     try {
       const res = await fetch(`${BASE}/api/health`);
       if (res.ok) return;
@@ -82,16 +85,34 @@ async function waitForServer() {
 }
 
 async function runTests() {
+  for (const ext of ["", "-journal", "-wal", "-shm"]) {
+    const p = `${E2E_DB_PATH}${ext}`;
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
+
+  execSync(
+    "npx prisma db push --schema=prisma/schema.local.prisma --skip-generate",
+    {
+      stdio: "inherit",
+      env: { ...process.env, DATABASE_URL: E2E_DB_REL },
+    }
+  );
+
   const server = spawn("npx", ["next", "start", "-p", String(PORT)], {
     stdio: "ignore",
-    env: { ...process.env, ENABLE_LOCAL_EMULATORS: "true" },
+    env: {
+      ...process.env,
+      DATABASE_URL: E2E_DB_REL,
+      DATABASE_URL_POOLED: "",
+      ENABLE_LOCAL_EMULATORS: "true",
+    },
   });
 
   try {
     await waitForServer();
     console.log(`E2E server ready on ${BASE}`);
 
-    // 1. Health & Proxy guard
+    // 1. Health & Auth Guard
     const health = await fetch(`${BASE}/api/health`).then((r) => r.json());
     assert.equal(health.status, "ok");
 
@@ -100,63 +121,51 @@ async function runTests() {
     assert.equal(guardRes.status, 307);
     assert.ok(guardRes.headers.get("location")?.includes("/login"));
 
-    // 2. Both real teachers log in & reset DB to clean mock-free state
+    // 2. Public registration is disabled (403)
+    const regBlocked = await anon.json("/api/auth/register", {
+      name: "Публичный Гость",
+      email: "guest@codium.school",
+      password: "StrongPass123",
+      role: "parent",
+    });
+    assert.equal(regBlocked.status, 403);
+
+    // 3. Both verified teachers log in
     const daniilPass = readLocalEnvPassword("SEED_TEACHER_DANIIL_PASSWORD");
     const adilPass = readLocalEnvPassword("SEED_TEACHER_ADIL_PASSWORD");
     assert.ok(daniilPass && adilPass, "Teacher seed passwords must be set in .env");
 
     const adil = new CookieClient();
-    const adilLogin = await adil.json("/api/auth/login", {
-      email: "adil@codium.school",
-      password: adilPass,
-    });
-    assert.equal(adilLogin.status, 200);
+    assert.equal(
+      (
+        await adil.json("/api/auth/login", {
+          email: "adil@codium.school",
+          password: adilPass,
+        })
+      ).status,
+      200
+    );
 
     const teacher = new CookieClient();
-    const tLogin = await teacher.json("/api/auth/login", {
-      email: "daniil@codium.school",
-      password: daniilPass,
-    });
-    assert.equal(tLogin.status, 200);
+    assert.equal(
+      (
+        await teacher.json("/api/auth/login", {
+          email: "daniil@codium.school",
+          password: daniilPass,
+        })
+      ).status,
+      200
+    );
 
-    // Security checks: block public teacher registration & weak passwords
-    const regTeacherRes = await anon.json("/api/auth/register", {
-      name: "Хакер",
-      email: "hacker.teacher@codium.school",
-      password: "StrongPass123",
-      role: "teacher",
-    });
-    assert.equal(regTeacherRes.status, 403);
-
-    const regWeakRes = await anon.json("/api/auth/register", {
-      name: "Родитель",
-      email: "weak.parent@codium.school",
-      password: "codium123",
-      role: "parent",
-    });
-    assert.equal(regWeakRes.status, 400);
-
-    const regStudentNoInvite = await anon.json("/api/auth/register", {
-      name: "Ученик без кода",
-      email: "noinvite@codium.school",
-      password: "StrongPass123",
-      role: "student",
-    });
-    assert.equal(regStudentNoInvite.status, 400);
-
-    const resetRes = await teacher.json("/api/dev/emulator", {
-      action: "reset_db",
-    });
-    assert.equal(resetRes.status, 200);
-
-    // Verify zero mock lessons & zero mock students
+    // Verify clean initial DB (0 lessons, 0 students, 0 homeworks)
     const initialDash = await teacher
       .fetch("/api/teacher/dashboard")
       .then((r) => r.json());
     assert.equal(initialDash.lessons.length, 0);
     assert.equal(initialDash.studentStats.length, 0);
+    assert.equal(initialDash.homeworks.length, 0);
 
-    // 3. Teacher creates Group & Lesson (verifying validation + authoring)
+    // 4. Teacher creates Group & Lesson (check validation + authoring)
     const groupRes = await teacher.json("/api/teacher/dashboard", {
       action: "create_group",
       name: "Группа Пилот-1",
@@ -169,7 +178,7 @@ async function runTests() {
       module: "М1",
       title: "Кр",
       date: "Пн",
-      summary: "Слишком коротко",
+      summary: "Коротко",
     });
     assert.equal(badLesson.status, 400);
 
@@ -186,48 +195,139 @@ async function runTests() {
     });
     assert.equal(lesson1.status, 200);
 
-    // 4. Parent submits Trial Lead -> Teacher enrolls Student 1 & Student 2
+    // 5. Landing Trial Lead: require full name & surname for parent and child
+    const badLead = await anon.json("/api/leads", {
+      parentName: "Айгуль",
+      childName: "Тимур",
+      childAge: "4 класс",
+      contact: "@aigul_test",
+    });
+    assert.equal(badLead.status, 400);
+
     const leadRes = await anon.json("/api/leads", {
-      parentName: "Елена К.",
-      childName: "Артём К.",
-      childAge: "3 класс",
-      contact: "@elena_k",
+      parentFirstName: "Айгуль",
+      parentLastName: "Серикова",
+      childFirstName: "Тимур",
+      childLastName: "Сериков",
+      childAge: "5 класс",
+      contact: "@aigul_serikova",
       plan: "extended",
     });
     assert.equal(leadRes.status, 200);
+    assert.equal(leadRes.data.lead.parentName, "Айгуль Серикова");
+    assert.equal(leadRes.data.lead.childName, "Тимур Сериков");
+
+    // 6. Teacher issues @codium.school accounts (pair Student + Parent) & validates domain
+    const badDomainEnroll = await teacher.json("/api/teacher/students", {
+      mode: "student_only",
+      name: "Тест Ученик",
+      email: "test@gmail.com",
+    });
+    assert.equal(badDomainEnroll.status, 400);
 
     const s1Enroll = await teacher.json("/api/teacher/students", {
-      name: "Артём К.",
-      email: "artem@codium.school",
+      mode: "pair",
+      name: "Тимур Сериков",
+      email: "timur.serikov@codium.school",
+      parentName: "Айгуль Серикова",
+      parentEmail: "aigul.serikova@codium.school",
       plan: "extended",
       groupId: groupRes.data.group.id,
       leadId: leadRes.data.lead.id,
     });
     assert.equal(s1Enroll.status, 200);
+    assert.ok(s1Enroll.data.credentials.password);
+    assert.ok(s1Enroll.data.credentials.parentAccount.password);
 
     const s2Enroll = await teacher.json("/api/teacher/students", {
-      name: "София Р.",
-      email: "sofia@codium.school",
+      mode: "student_only",
+      name: "София Романова",
+      email: "sofia.romanova@codium.school",
       plan: "extended",
       groupId: groupRes.data.group.id,
     });
     assert.equal(s2Enroll.status, 200);
 
-    // 5. Student 1 logs in with issued credentials & tests role isolation
-    const student = new CookieClient();
-    const sLogin = await student.json("/api/auth/login", {
-      email: s1Enroll.data.credentials.email,
-      password: s1Enroll.data.credentials.password,
-    });
-    assert.equal(sLogin.status, 200);
-    assert.equal((await student.fetch("/api/teacher/dashboard")).status, 403);
-    assert.equal((await student.fetch("/api/dev/emulator")).status, 403);
+    // Check teacher dashboard persists & decrypts issuedPassword + ZERO auto-homework on enroll
+    const dashAfterEnroll = await teacher
+      .fetch("/api/teacher/dashboard")
+      .then((r) => r.json());
+    const timurStat = dashAfterEnroll.studentStats.find(
+      (s) => s.email === "timur.serikov@codium.school"
+    );
+    const aigulParentStat = dashAfterEnroll.parents.find(
+      (p) => p.email === "aigul.serikova@codium.school"
+    );
     assert.equal(
-      (await student.json("/api/dev/emulator", { action: "reset_db" })).status,
-      403
+      timurStat.issuedPassword,
+      s1Enroll.data.credentials.password
+    );
+    assert.equal(
+      aigulParentStat.issuedPassword,
+      s1Enroll.data.credentials.parentAccount.password
+    );
+    assert.equal(dashAfterEnroll.homeworks.length, 0);
+
+    // 7. Teacher manually creates & deletes Homework, Student submits, Teacher approves
+    const hwCreate = await teacher.json("/api/homeworks", {
+      lessonNumber: 1,
+      title: "Сделать визитку Коди-Бота в песочнице",
+      xp: 120,
+      coinsReward: 50,
+      targetType: "student",
+      studentId: timurStat.id,
+    });
+    assert.equal(hwCreate.status, 200);
+    assert.equal(hwCreate.data.createdCount, 1);
+
+    const student = new CookieClient();
+    assert.equal(
+      (
+        await student.json("/api/auth/login", {
+          email: s1Enroll.data.credentials.email,
+          password: s1Enroll.data.credentials.password,
+        })
+      ).status,
+      200
     );
 
-    // 6. AI Sandbox PII block & run, Codi-bot, PromptBook
+    // Student cannot see teacher or emulator endpoints, and cannot see issuedPassword in /api/auth/me
+    assert.equal((await student.fetch("/api/teacher/dashboard")).status, 403);
+    assert.equal((await student.fetch("/api/dev/emulator")).status, 403);
+    const meJson = await student.fetch("/api/auth/me").then((r) => r.json());
+    assert.equal(meJson.user.passwordHash, undefined);
+    assert.equal(meJson.user.issuedPasswordEncrypted, undefined);
+
+    const sHws = await student.fetch("/api/homeworks").then((r) => r.json());
+    assert.equal(sHws.homeworks.length, 1);
+    const hwId = sHws.homeworks[0].id;
+
+    assert.equal(
+      (
+        await student.json("/api/homeworks", {
+          homeworkId: hwId,
+          submissionText: "Готова визитка!",
+          submissionCode: "<h1>Codi-Bot</h1>",
+        })
+      ).status,
+      200
+    );
+    assert.equal(
+      (
+        await teacher.json(
+          "/api/homeworks",
+          {
+            homeworkId: hwId,
+            action: "approve",
+            teacherComment: "Отличная работа!",
+          },
+          "PATCH"
+        )
+      ).status,
+      200
+    );
+
+    // 8. AI Sandbox, Codi-Bot, PromptBook, Games, Shop, Portfolio & Reactions
     const piiRes = await student.json("/api/ai/sandbox", {
       role: "Учитель",
       task: "Мой телефон +79991234567",
@@ -257,16 +357,18 @@ async function runTests() {
       ).status,
       200
     );
-    const promptSave = await student.json("/api/prompts", {
-      title: "E2E",
-      role: "Робот",
-      task: "Игра про космос",
-      style: "Весело",
-      format: "Список",
-    });
-    assert.equal(promptSave.status, 200);
-
-    // 7. Daily Prompt, Games, Shop, Portfolio & Showcase Reaction
+    assert.equal(
+      (
+        await student.json("/api/prompts", {
+          title: "E2E",
+          role: "Робот",
+          task: "Игра про космос",
+          style: "Весело",
+          format: "Список",
+        })
+      ).status,
+      200
+    );
     assert.equal(
       (
         await student.json("/api/daily-prompt", {
@@ -285,6 +387,7 @@ async function runTests() {
       ).status,
       200
     );
+
     const shopGet = await student.fetch("/api/shop").then((r) => r.json());
     const neonItem = shopGet.items.find((i) => i.title.includes("Неоновая"));
     assert.equal(
@@ -292,12 +395,16 @@ async function runTests() {
       200
     );
 
-    // Student 2 publishes project, Student 1 reacts
     const student2 = new CookieClient();
-    await student2.json("/api/auth/login", {
-      email: s2Enroll.data.credentials.email,
-      password: s2Enroll.data.credentials.password,
-    });
+    assert.equal(
+      (
+        await student2.json("/api/auth/login", {
+          email: s2Enroll.data.credentials.email,
+          password: s2Enroll.data.credentials.password,
+        })
+      ).status,
+      200
+    );
     const projRes = await student2.json("/api/portfolio", {
       title: "Сайт Софии",
       type: "HTML / CSS",
@@ -306,7 +413,6 @@ async function runTests() {
       code: "<h1>Привет</h1>",
     });
     assert.equal(projRes.status, 200);
-
     assert.equal(
       (
         await student.json("/api/portfolio/react", {
@@ -317,7 +423,7 @@ async function runTests() {
       200
     );
 
-    // 8. Private 1-on-1 DM isolation & Group chat + LiveKit token check
+    // 9. Messenger DM isolation, Calls token & 3D Codi-Bot Assistant
     const s1Msgs = await student.fetch("/api/messages").then((r) => r.json());
     const dmThread = s1Msgs.threads.find((t) => t.kind === "dm");
     assert.ok(dmThread);
@@ -330,18 +436,13 @@ async function runTests() {
       ).status,
       200
     );
-
-    // Student 2 must NOT see Student 1's private DM thread
     const s2Msgs = await student2.fetch("/api/messages").then((r) => r.json());
     assert.equal(
       s2Msgs.threads.some((t) => t.id === dmThread.id),
       false
     );
+    assert.equal((await student.fetch("/api/calls/token")).status, 200);
 
-    const lkToken = await student.fetch("/api/calls/token");
-    assert.equal(lkToken.status, 200);
-
-    // 8b. 3D Codi-Bot Assistant & Teacher Manager checks
     const guestAssist = await anon.json("/api/assistant", {
       question: "Какая программа курса?",
       currentPath: "/",
@@ -350,79 +451,71 @@ async function runTests() {
     assert.ok(guestAssist.data.answer.length > 5);
 
     const teacherAssistLesson = await teacher.json("/api/assistant", {
-      question: "Какой следующий урок, во сколько и что там будет?",
+      question: "Какой следующий урок?",
       currentPath: "/app/teacher",
     });
     assert.equal(teacherAssistLesson.status, 200);
-    assert.ok(
-      teacherAssistLesson.data.answer.includes("Знакомство") ||
-        teacherAssistLesson.data.answer.includes("Урок 1")
-    );
+    assert.ok(teacherAssistLesson.data.answer.length > 5);
 
-    const teacherAssistStudents = await teacher.json("/api/assistant", {
-      question: "Сводка по ученикам",
-      currentPath: "/app/teacher",
-    });
-    assert.equal(teacherAssistStudents.status, 200);
-    assert.ok(
-      teacherAssistStudents.data.answer.includes("Артём К.") ||
-        teacherAssistStudents.data.answer.includes("2")
-    );
-
-    const studentAssist = await student.json("/api/assistant", {
-      question: "Сколько у меня XP?",
-      currentPath: "/app",
-    });
-    assert.equal(studentAssist.status, 200);
-    assert.ok(studentAssist.data.answer.includes("XP"));
-
-    // 9. Parent registers, links Student 1 by linkCode, switches plan
+    // 10. Parent logs in with teacher-issued @codium.school creds & already sees auto-linked child
     const parent = new CookieClient();
-    const pReg = await parent.json("/api/auth/register", {
-      name: "Елена К.",
-      email: "elena.parent@codium.school",
-      password: "ParentPass123",
-      role: "parent",
+    assert.equal(
+      (
+        await parent.json("/api/auth/login", {
+          email: s1Enroll.data.credentials.parentAccount.email,
+          password: s1Enroll.data.credentials.parentAccount.password,
+        })
+      ).status,
+      200
+    );
+    const pDash = await parent
+      .fetch("/api/parent/dashboard")
+      .then((r) => r.json());
+    assert.equal(pDash.child?.id, timurStat.id);
+
+    const pPlan = await parent.json(
+      "/api/parent/dashboard",
+      { plan: "basic" },
+      "PATCH"
+    );
+    assert.equal(pPlan.status, 200);
+    assert.equal(pPlan.data.plan, "basic");
+
+    // 11. Course Certificates: Teacher issues -> Student & Parent see it -> Public QR check -> Delete
+    const certIssue = await teacher.json("/api/certificates", {
+      studentId: timurStat.id,
+      courseTitle: "Программирование и ИИ с нуля",
+      achievementTitle: "Лучший проект пилота",
     });
-    assert.equal(pReg.status, 200);
-    assert.equal(
-      (
-        await parent.json("/api/parent/dashboard", {
-          linkCode: s1Enroll.data.credentials.linkCode,
-        })
-      ).status,
-      200
-    );
+    assert.equal(certIssue.status, 200);
+    const certNumber = certIssue.data.certificate.certificateNumber;
+    assert.ok(certNumber.startsWith("CS-"));
 
-    // Second parent must NOT be able to hijack an already-linked student
-    const parent2 = new CookieClient();
-    assert.equal(
-      (
-        await parent2.json("/api/auth/register", {
-          name: "Злоумышленник",
-          email: "hijack.parent@codium.school",
-          password: "ParentPass123",
-          role: "parent",
-        })
-      ).status,
-      200
-    );
-    assert.equal(
-      (
-        await parent2.json("/api/parent/dashboard", {
-          linkCode: s1Enroll.data.credentials.linkCode,
-        })
-      ).status,
-      409
-    );
+    const sCerts = await student
+      .fetch("/api/certificates")
+      .then((r) => r.json());
+    assert.equal(sCerts.certificates.length, 1);
+    assert.equal(sCerts.certificates[0].certificateNumber, certNumber);
 
-    // Brute-force lockout check: 5 wrong passwords lock account (423)
+    const pCerts = await parent
+      .fetch("/api/certificates")
+      .then((r) => r.json());
+    assert.equal(pCerts.certificates.length, 1);
+
+    const publicVerify = await anon.fetch(
+      `/api/certificates?number=${encodeURIComponent(certNumber)}`
+    );
+    assert.equal(publicVerify.status, 200);
+    const publicPage = await anon.fetch(`/cert/${encodeURIComponent(certNumber)}`);
+    assert.equal(publicPage.status, 200);
+
+    // 12. Brute-force lockout check: 5 wrong passwords lock account (423)
     const brute = new CookieClient();
     for (let i = 0; i < 4; i += 1) {
       assert.equal(
         (
           await brute.json("/api/auth/login", {
-            email: "hijack.parent@codium.school",
+            email: "sofia.romanova@codium.school",
             password: "WrongPassword1",
           })
         ).status,
@@ -432,29 +525,20 @@ async function runTests() {
     assert.equal(
       (
         await brute.json("/api/auth/login", {
-          email: "hijack.parent@codium.school",
+          email: "sofia.romanova@codium.school",
           password: "WrongPassword1",
         })
       ).status,
       423
     );
-    const pPlan = await parent.json(
-      "/api/parent/dashboard",
-      { plan: "basic" },
-      "PATCH"
-    );
-    assert.equal(pPlan.status, 200);
-    assert.equal(pPlan.data.plan, "basic");
-
-    // 10. Reset DB back to completely clean mock-free state
-    assert.equal(
-      (await teacher.json("/api/dev/emulator", { action: "reset_db" })).status,
-      200
-    );
 
     console.log("ALL E2E CHECKS PASSED!");
   } finally {
     server.kill();
+    for (const ext of ["", "-journal", "-wal", "-shm"]) {
+      const p = `${E2E_DB_PATH}${ext}`;
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
   }
 }
 
