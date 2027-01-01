@@ -74,14 +74,14 @@ function LoginForm() {
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <label className="block">
           <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-            Email
+            Почта @codium.school
           </span>
           <input
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
+            placeholder="name@codium.school"
             className="mt-1 w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
           />
         </label>
@@ -116,10 +116,10 @@ function LoginForm() {
           ← На главную
         </Link>
         <Link
-          href="/register"
+          href="/#signup"
           className="font-semibold text-orange-500 hover:underline"
         >
-          Регистрация родителя / ученика
+          Подать заявку на курс →
         </Link>
       </div>
     </div>

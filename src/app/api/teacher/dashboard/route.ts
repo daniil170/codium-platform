@@ -9,7 +9,7 @@ export async function GET() {
     return NextResponse.json({ error: "Доступ только для преподавателя" }, { status: 403 });
   }
 
-  const [groups, students, totalLessons, homeworks, lessons, leads] =
+  const [groups, students, parents, totalLessons, homeworks, lessons, leads] =
     await Promise.all([
       prisma.group.findMany({
         include: { _count: { select: { students: true } } },
@@ -20,8 +20,19 @@ export async function GET() {
         include: {
           attendances: true,
           homeworks: true,
+          parent: { select: { id: true, name: true, email: true } },
         },
         orderBy: { xp: "desc" },
+      }),
+      prisma.user.findMany({
+        where: { role: "parent" },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          children: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { createdAt: "desc" },
       }),
       prisma.lesson.count(),
       prisma.homework.findMany({
@@ -62,6 +73,7 @@ export async function GET() {
       linkCode: st.linkCode,
       groupId: st.groupId,
       plan: st.plan,
+      parent: st.parent,
       attendance: `${Math.min(100, attendancePct)}%`,
       hwDone: `${doneHw}/${st.homeworks.length}`,
       submittedRatio:
@@ -103,6 +115,7 @@ export async function GET() {
       inviteCode: g.inviteCode,
     })),
     studentStats,
+    parents,
     homeworks,
     lessons,
     leads,

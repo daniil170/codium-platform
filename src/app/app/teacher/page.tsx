@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CertificateCard } from "@/components/CertificateCard";
 import type { CertificateRecord } from "@/lib/certificate";
+import {
+  generateClientPassword,
+  suggestCodiumEmail,
+} from "@/lib/codium-email";
 
 interface GroupItem {
   id: string;
@@ -20,19 +24,33 @@ interface StudentStat {
   linkCode: string | null;
   groupId: string | null;
   plan: string;
+  parent?: { id: string; name: string; email: string } | null;
   attendance: string;
   hwDone: string;
   xp: number;
   coins: number;
 }
 
-interface EnrolledCredentials {
+interface ParentStat {
+  id: string;
   name: string;
   email: string;
-  password: string;
-  linkCode: string;
+  children: Array<{ id: string; name: string; email: string }>;
+}
+
+interface EnrolledCredentials {
+  mode?: "pair" | "student_only" | "parent_only";
+  name: string;
+  email?: string;
+  password?: string;
+  linkCode?: string;
   groupName: string;
-  plan: string;
+  plan?: string;
+  parentAccount?: {
+    name: string;
+    email: string;
+    password: string;
+  };
 }
 
 interface HomeworkItem {
@@ -76,6 +94,7 @@ export default function TeacherPage() {
   });
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [studentStats, setStudentStats] = useState<StudentStat[]>([]);
+  const [parents, setParents] = useState<ParentStat[]>([]);
   const [homeworks, setHomeworks] = useState<HomeworkItem[]>([]);
   const [lessons, setLessons] = useState<LessonOption[]>([]);
   const [leads, setLeads] = useState<TrialLeadItem[]>([]);
@@ -89,10 +108,18 @@ export default function TeacherPage() {
   const [attLessonId, setAttLessonId] = useState("");
   const [attStudentId, setAttStudentId] = useState("");
 
-  // Student enrollment from lead or manual
+  // Student & Parent enrollment from lead or manual
+  const [enrollMode, setEnrollMode] = useState<
+    "pair" | "student_only" | "parent_only"
+  >("pair");
   const [enrollName, setEnrollName] = useState("");
   const [enrollEmail, setEnrollEmail] = useState("");
   const [enrollPassword, setEnrollPassword] = useState("");
+  const [enrollParentName, setEnrollParentName] = useState("");
+  const [enrollParentEmail, setEnrollParentEmail] = useState("");
+  const [enrollParentPassword, setEnrollParentPassword] = useState("");
+  const [enrollParentLinkStudentId, setEnrollParentLinkStudentId] =
+    useState("");
   const [enrollGroupId, setEnrollGroupId] = useState("");
   const [enrollPlan, setEnrollPlan] = useState<"basic" | "extended">("extended");
   const [enrollLeadId, setEnrollLeadId] = useState<string | null>(null);
@@ -134,6 +161,7 @@ export default function TeacherPage() {
       setSummary(data.summary);
       setGroups(data.groups ?? []);
       setStudentStats(data.studentStats ?? []);
+      setParents(data.parents ?? []);
       setHomeworks(data.homeworks ?? []);
       setLessons(data.lessons ?? []);
       setLeads(data.leads ?? []);
@@ -141,6 +169,9 @@ export default function TeacherPage() {
       setAttStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
       setCertStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
       setEnrollGroupId((prev) => prev || data.groups?.[0]?.id || "");
+      setEnrollParentLinkStudentId(
+        (prev) => prev || data.studentStats?.[0]?.id || ""
+      );
     }
     if (certRes.ok) {
       const certData = await certRes.json();
@@ -164,6 +195,7 @@ export default function TeacherPage() {
           setSummary(data.summary);
           setGroups(data.groups ?? []);
           setStudentStats(data.studentStats ?? []);
+          setParents(data.parents ?? []);
           setHomeworks(data.homeworks ?? []);
           setLessons(data.lessons ?? []);
           setLeads(data.leads ?? []);
@@ -171,6 +203,7 @@ export default function TeacherPage() {
           setAttStudentId(data.studentStats?.[0]?.id || "");
           setCertStudentId(data.studentStats?.[0]?.id || "");
           setEnrollGroupId(data.groups?.[0]?.id || "");
+          setEnrollParentLinkStudentId(data.studentStats?.[0]?.id || "");
         }
         if (certData) {
           setCertificates(certData.certificates ?? []);
@@ -246,15 +279,13 @@ export default function TeacherPage() {
   };
 
   const startEnrollFromLead = (lead: TrialLeadItem) => {
-    const slug = lead.childName
-      .toLowerCase()
-      .replace(/[^a-z0-9]/gi, "")
-      .slice(0, 10);
+    setEnrollMode("pair");
     setEnrollName(lead.childName);
-    setEnrollEmail(
-      `${slug || "student"}.${lead.id.slice(-4).toLowerCase()}@codium.school`
-    );
-    setEnrollPassword("");
+    setEnrollEmail(suggestCodiumEmail(lead.childName, `student.${lead.id.slice(-4).toLowerCase()}`));
+    setEnrollPassword(generateClientPassword(12));
+    setEnrollParentName(lead.parentName);
+    setEnrollParentEmail(suggestCodiumEmail(lead.parentName, `parent.${lead.id.slice(-4).toLowerCase()}`));
+    setEnrollParentPassword(generateClientPassword(12));
     setEnrollPlan(lead.plan === "basic" ? "basic" : "extended");
     setEnrollLeadId(lead.id);
     setIssuedCredentials(null);
@@ -274,9 +305,14 @@ export default function TeacherPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        mode: enrollMode,
         name: enrollName,
         email: enrollEmail,
         password: enrollPassword,
+        parentName: enrollParentName,
+        parentEmail: enrollParentEmail,
+        parentPassword: enrollParentPassword,
+        linkStudentId: enrollParentLinkStudentId || undefined,
         groupId: enrollGroupId || undefined,
         plan: enrollPlan,
         leadId: enrollLeadId,
@@ -284,15 +320,22 @@ export default function TeacherPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setNotice(data.error || "Не удалось зачислить ученика");
+      setNotice(data.error || "Не удалось выдать доступы");
       return;
     }
     setIssuedCredentials(data.credentials);
     setEnrollName("");
     setEnrollEmail("");
     setEnrollPassword("");
+    setEnrollParentName("");
+    setEnrollParentEmail("");
+    setEnrollParentPassword("");
     setEnrollLeadId(null);
-    setNotice(`Ученик ${data.credentials.name} зачислен и добавлен в группу!`);
+    setNotice(
+      enrollMode === "parent_only"
+        ? `Аккаунт родителя ${data.credentials.parentAccount?.name ?? ""} создан!`
+        : `Доступы @codium.school для ${data.credentials.name} созданы!`
+    );
     await loadDashboard();
   };
 
@@ -310,17 +353,19 @@ export default function TeacherPage() {
 
   const resetStudentPassword = async (st: StudentStat) => {
     setNotice(null);
+    setCopiedCreds(false);
     const res = await fetch("/api/teacher/students", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId: st.id, action: "reset_password" }),
+      body: JSON.stringify({ userId: st.id, action: "reset_password" }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setNotice(data.error || "Не удалось сбросить пароль ученика");
+      setNotice(data.error || "Не удалось сгенерировать пароль ученика");
       return;
     }
     setIssuedCredentials({
+      mode: "student_only",
       name: st.name,
       email: st.email,
       password: data.password,
@@ -329,7 +374,33 @@ export default function TeacherPage() {
         groups.find((g) => g.id === st.groupId)?.name ?? "Без группы",
       plan: st.plan,
     });
-    setNotice(`Новый пароль для ${st.name} создан — отправьте его родителю.`);
+    setNotice(`Новый пароль для ученика ${st.name} сгенерирован!`);
+  };
+
+  const resetParentPassword = async (parent: ParentStat) => {
+    setNotice(null);
+    setCopiedCreds(false);
+    const res = await fetch("/api/teacher/students", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: parent.id, action: "reset_password" }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotice(data.error || "Не удалось сгенерировать пароль родителя");
+      return;
+    }
+    setIssuedCredentials({
+      mode: "parent_only",
+      name: parent.children[0]?.name ?? "Кабинет родителя",
+      groupName: "Кабинет родителя",
+      parentAccount: {
+        name: parent.name,
+        email: parent.email,
+        password: data.password,
+      },
+    });
+    setNotice(`Новый пароль для родителя ${parent.name} сгенерирован!`);
   };
 
   const handleChangeOwnPassword = async (e: React.FormEvent) => {
@@ -353,17 +424,32 @@ export default function TeacherPage() {
   const copyCredentials = async () => {
     if (!issuedCredentials) return;
     const origin =
-      typeof window !== "undefined" ? window.location.origin : "https://codium.school";
-    const text = [
+      typeof window !== "undefined" ? window.location.origin : "https://codium-platform.vercel.app";
+    const lines = [
       `Добро пожаловать в Codium School!`,
-      `Ученик: ${issuedCredentials.name}`,
-      `Группа: ${issuedCredentials.groupName}`,
       `Вход на платформу: ${origin}/login`,
-      `Email (логин): ${issuedCredentials.email}`,
-      `Пароль: ${issuedCredentials.password}`,
-      `Код для привязки кабинета родителя: ${issuedCredentials.linkCode}`,
-    ].join("\n");
-    await navigator.clipboard.writeText(text);
+    ];
+    if (issuedCredentials.email && issuedCredentials.password) {
+      lines.push(
+        ``,
+        `Аккаунт ученика (${issuedCredentials.name}):`,
+        `Группа: ${issuedCredentials.groupName}`,
+        `Логин: ${issuedCredentials.email}`,
+        `Пароль: ${issuedCredentials.password}`
+      );
+      if (issuedCredentials.linkCode) {
+        lines.push(`Код привязки: ${issuedCredentials.linkCode}`);
+      }
+    }
+    if (issuedCredentials.parentAccount) {
+      lines.push(
+        ``,
+        `Аккаунт родителя (${issuedCredentials.parentAccount.name}):`,
+        `Логин: ${issuedCredentials.parentAccount.email}`,
+        `Пароль: ${issuedCredentials.parentAccount.password}`
+      );
+    }
+    await navigator.clipboard.writeText(lines.join("\n"));
     setCopiedCreds(true);
   };
 
@@ -740,82 +826,231 @@ export default function TeacherPage() {
             </div>
           </div>
 
-          {/* Enroll Student & Issue Credentials */}
+          {/* Enroll Student & Issue Credentials (@codium.school) */}
           <div
             id="enroll-student-card"
             className="space-y-4 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold">
-                  Зачислить ученика и выдать доступы родителю
+                  Выдача почт @codium.school и паролей
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  После созвона с родителем создайте аккаунт ученика, добавьте его в группу и отправьте логин/пароль.
+                  Свободной регистрации на сайте нет: преподаватель сам создаёт аккаунты с почтой [name]@codium.school и пароли ученикам и родителям.
                 </p>
               </div>
-              {enrollLeadId && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-orange-200 bg-[#FFFBF7] p-1 dark:border-zinc-800 dark:bg-zinc-950">
+                {(
+                  [
+                    { id: "pair", label: "Ученик + Родитель" },
+                    { id: "student_only", label: "Только ученик" },
+                    { id: "parent_only", label: "Только родитель" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setEnrollMode(m.id)}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      enrollMode === m.id
+                        ? "bg-orange-500 text-white"
+                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {enrollLeadId && (
+              <div className="flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs text-orange-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300">
+                <span>
+                  Данные подставлены из заявки. Проверьте почты @codium.school и сгенерированные пароли.
+                </span>
                 <button
                   type="button"
                   onClick={() => setEnrollLeadId(null)}
-                  className="cursor-pointer text-xs font-semibold text-orange-500 hover:underline"
+                  className="cursor-pointer font-bold underline"
                 >
                   Отвязать заявку
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
-            <form onSubmit={enrollStudent} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <input
-                type="text"
-                required
-                value={enrollName}
-                onChange={(e) => setEnrollName(e.target.value)}
-                placeholder="Имя ученика (напр. Егор С.)"
-                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-              />
-              <input
-                type="email"
-                required
-                value={enrollEmail}
-                onChange={(e) => setEnrollEmail(e.target.value)}
-                placeholder="Email для входа"
-                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-              />
-              <input
-                type="text"
-                value={enrollPassword}
-                onChange={(e) => setEnrollPassword(e.target.value)}
-                placeholder="Пароль (авто, если пусто)"
-                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
-              />
-              <select
-                value={enrollGroupId}
-                onChange={(e) => setEnrollGroupId(e.target.value)}
-                className="rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-              >
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-              <div className="flex gap-2">
-                <select
-                  value={enrollPlan}
-                  onChange={(e) =>
-                    setEnrollPlan(e.target.value === "basic" ? "basic" : "extended")
-                  }
-                  className="flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
-                >
-                  <option value="extended">С Коди-ботом</option>
-                  <option value="basic">Базовый</option>
-                </select>
+            <form onSubmit={enrollStudent} className="space-y-4">
+              {enrollMode !== "parent_only" && (
+                <div className="space-y-2.5 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-xs font-bold text-orange-600 dark:text-orange-400">
+                    Аккаунт ученика
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <input
+                      type="text"
+                      required
+                      value={enrollName}
+                      onChange={(e) => setEnrollName(e.target.value)}
+                      placeholder="Имя и фамилия ученика"
+                      className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={enrollEmail}
+                        onChange={(e) => setEnrollEmail(e.target.value)}
+                        placeholder="name@codium.school"
+                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnrollEmail(
+                            suggestCodiumEmail(enrollName || "student", "student")
+                          )
+                        }
+                        className="cursor-pointer rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
+                        title="Создать почту @codium.school из имени"
+                      >
+                        Авто
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={enrollPassword}
+                        onChange={(e) => setEnrollPassword(e.target.value)}
+                        placeholder="Пароль ученика"
+                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnrollPassword(generateClientPassword(12))
+                        }
+                        className="cursor-pointer rounded-xl bg-zinc-900 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+                      >
+                        Сгенерировать
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <select
+                        value={enrollGroupId}
+                        onChange={(e) => setEnrollGroupId(e.target.value)}
+                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                      >
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={enrollPlan}
+                        onChange={(e) =>
+                          setEnrollPlan(
+                            e.target.value === "basic" ? "basic" : "extended"
+                          )
+                        }
+                        className="rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                      >
+                        <option value="extended">С Коди-ботом</option>
+                        <option value="basic">Базовый</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {enrollMode !== "student_only" && (
+                <div className="space-y-2.5 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    Аккаунт родителя (автоматически привязывается к ученику)
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <input
+                      type="text"
+                      required
+                      value={enrollParentName}
+                      onChange={(e) => setEnrollParentName(e.target.value)}
+                      placeholder="Имя и фамилия родителя"
+                      className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={enrollParentEmail}
+                        onChange={(e) => setEnrollParentEmail(e.target.value)}
+                        placeholder="parent@codium.school"
+                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnrollParentEmail(
+                            suggestCodiumEmail(
+                              enrollParentName || "parent",
+                              "parent"
+                            )
+                          )
+                        }
+                        className="cursor-pointer rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
+                      >
+                        Авто
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={enrollParentPassword}
+                        onChange={(e) =>
+                          setEnrollParentPassword(e.target.value)
+                        }
+                        placeholder="Пароль родителя"
+                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnrollParentPassword(generateClientPassword(12))
+                        }
+                        className="cursor-pointer rounded-xl bg-zinc-900 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+                      >
+                        Сгенерировать
+                      </button>
+                    </div>
+                    {enrollMode === "parent_only" && (
+                      <select
+                        value={enrollParentLinkStudentId}
+                        onChange={(e) =>
+                          setEnrollParentLinkStudentId(e.target.value)
+                        }
+                        className="rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                      >
+                        <option value="">Без привязки к ученику</option>
+                        {studentStats.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            Привязать к: {st.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                  className="cursor-pointer rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-orange-600"
                 >
-                  Создать
+                  {enrollMode === "pair"
+                    ? "Создать аккаунты ученика и родителя (@codium.school)"
+                    : enrollMode === "parent_only"
+                      ? "Создать аккаунт родителя (@codium.school)"
+                      : "Создать аккаунт ученика (@codium.school)"}
                 </button>
               </div>
             </form>
@@ -824,21 +1059,43 @@ export default function TeacherPage() {
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold">
-                    Готово! Данные для входа ученика ({issuedCredentials.name}):
+                    Готово! Выданные доступы (@codium.school):
                   </span>
                   <button
                     type="button"
                     onClick={copyCredentials}
                     className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-700"
                   >
-                    {copiedCreds ? "Скопировано!" : "Скопировать для родителя"}
+                    {copiedCreds ? "Скопировано!" : "Скопировать всё для отправки"}
                   </button>
                 </div>
-                <div className="mt-2 grid gap-1 font-mono text-[11px] sm:grid-cols-2">
-                  <div>Логин: {issuedCredentials.email}</div>
-                  <div>Пароль: {issuedCredentials.password}</div>
-                  <div>Группа: {issuedCredentials.groupName}</div>
-                  <div>Код родителя: {issuedCredentials.linkCode}</div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {issuedCredentials.email && issuedCredentials.password && (
+                    <div className="rounded-xl border border-emerald-200/80 bg-white/80 p-3 font-mono text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
+                      <div className="font-sans text-xs font-bold text-zinc-900 dark:text-white">
+                        Ученик: {issuedCredentials.name}
+                      </div>
+                      <div className="mt-1">Логин: {issuedCredentials.email}</div>
+                      <div>Пароль: {issuedCredentials.password}</div>
+                      <div>Группа: {issuedCredentials.groupName}</div>
+                      {issuedCredentials.linkCode && (
+                        <div>Код привязки: {issuedCredentials.linkCode}</div>
+                      )}
+                    </div>
+                  )}
+                  {issuedCredentials.parentAccount && (
+                    <div className="rounded-xl border border-emerald-200/80 bg-white/80 p-3 font-mono text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
+                      <div className="font-sans text-xs font-bold text-zinc-900 dark:text-white">
+                        Родитель: {issuedCredentials.parentAccount.name}
+                      </div>
+                      <div className="mt-1">
+                        Логин: {issuedCredentials.parentAccount.email}
+                      </div>
+                      <div>
+                        Пароль: {issuedCredentials.parentAccount.password}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -853,12 +1110,11 @@ export default function TeacherPage() {
                   <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
                     <th className="pb-2">Ученик</th>
                     <th className="pb-2">Группа</th>
-                    <th className="pb-2">Код родителя</th>
+                    <th className="pb-2">Родитель</th>
                     <th className="pb-2">Посещаемость</th>
                     <th className="pb-2">Принято ДЗ</th>
-                    <th className="pb-2">Монеты</th>
-                    <th className="pb-2">Опыт</th>
-                    <th className="pb-2">Безопасность</th>
+                    <th className="pb-2">Опыт / Монеты</th>
+                    <th className="pb-2">Пароль</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
@@ -884,26 +1140,94 @@ export default function TeacherPage() {
                           ))}
                         </select>
                       </td>
-                      <td className="py-3 font-mono text-xs text-zinc-500">
-                        {st.linkCode ?? "—"}
+                      <td className="py-3">
+                        {st.parent ? (
+                          <div>
+                            <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                              {st.parent.name}
+                            </div>
+                            <div className="font-mono text-[11px] text-zinc-400">
+                              {st.parent.email}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            Код: {st.linkCode ?? "—"}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3">{st.attendance}</td>
                       <td className="py-3">{st.hwDone}</td>
-                      <td className="py-3 font-semibold text-indigo-500">
-                        {st.coins} CC
+                      <td className="py-3">
+                        <span className="font-bold text-orange-500">
+                          {st.xp} XP
+                        </span>{" "}
+                        ·{" "}
+                        <span className="font-semibold text-indigo-500">
+                          {st.coins} CC
+                        </span>
                       </td>
-                      <td className="py-3 font-bold text-orange-500">{st.xp} XP</td>
                       <td className="py-3">
                         <button
                           type="button"
                           onClick={() => resetStudentPassword(st)}
                           className="cursor-pointer rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
                         >
-                          Сбросить пароль
+                          Сгенерировать пароль
                         </button>
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Parents Table */}
+          <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 className="font-bold">
+              Аккаунты родителей @codium.school ({parents.length})
+            </h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
+                    <th className="pb-2">Родитель</th>
+                    <th className="pb-2">Логин (@codium.school)</th>
+                    <th className="pb-2">Ученик</th>
+                    <th className="pb-2">Пароль</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
+                  {parents.map((p) => (
+                    <tr key={p.id}>
+                      <td className="py-3 font-semibold">{p.name}</td>
+                      <td className="py-3 font-mono text-xs text-zinc-500">
+                        {p.email}
+                      </td>
+                      <td className="py-3 text-xs text-zinc-600 dark:text-zinc-300">
+                        {p.children.length > 0
+                          ? p.children.map((c) => c.name).join(", ")
+                          : "Не привязан"}
+                      </td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          onClick={() => resetParentPassword(p)}
+                          className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-indigo-300"
+                        >
+                          Сгенерировать пароль
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {parents.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-xs text-zinc-500">
+                        Аккаунты родителей появятся здесь после выдачи доступов выше.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
