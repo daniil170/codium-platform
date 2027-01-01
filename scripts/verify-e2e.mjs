@@ -112,9 +112,23 @@ async function runTests() {
     await waitForServer();
     console.log(`E2E server ready on ${BASE}`);
 
-    // 1. Health & Auth Guard
+    // 1. Health, PWA manifest/SW/offline & Auth Guard
     const health = await fetch(`${BASE}/api/health`).then((r) => r.json());
     assert.equal(health.status, "ok");
+
+    const manifestRes = await fetch(`${BASE}/manifest.webmanifest`);
+    assert.equal(manifestRes.status, 200);
+    const manifestJson = await manifestRes.json();
+    assert.equal(manifestJson.display, "standalone");
+    assert.ok(manifestJson.icons.some((i) => i.sizes === "192x192"));
+    assert.ok(manifestJson.icons.some((i) => i.sizes === "512x512"));
+
+    const swRes = await fetch(`${BASE}/sw.js`);
+    assert.equal(swRes.status, 200);
+    assert.equal(swRes.headers.get("service-worker-allowed"), "/");
+
+    const offlineRes = await fetch(`${BASE}/offline`);
+    assert.equal(offlineRes.status, 200);
 
     const anon = new CookieClient();
     const guardRes = await anon.fetch("/app");
