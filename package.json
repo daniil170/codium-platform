@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/prisma-local.mjs && next dev",
     "postinstall": "prisma generate",
     "build": "prisma generate && (test -z \"$VERCEL\" || prisma db push --skip-generate) && next build",
     "start": "next start",
