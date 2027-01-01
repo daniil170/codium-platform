@@ -22,10 +22,28 @@ export function PwaManager() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const isLocalhost =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js", { scope: "/" })
-        .catch(() => {});
+      if (isLocalhost) {
+        // Avoid stale Next.js dev chunks & hydration mismatches on localhost
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .catch(() => {});
+        if ("caches" in window) {
+          caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .catch(() => {});
+        }
+      } else {
+        navigator.serviceWorker
+          .register("/sw.js", { scope: "/" })
+          .catch(() => {});
+      }
     }
 
     const timer = window.setTimeout(() => {

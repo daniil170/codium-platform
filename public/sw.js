@@ -1,4 +1,4 @@
-const CACHE_NAME = "codium-school-pwa-v1";
+const CACHE_NAME = "codium-school-pwa-v2";
 const PRECACHE_URLS = [
   "/offline",
   "/icon.svg",
@@ -34,7 +34,6 @@ self.addEventListener("activate", (event) => {
 
 function isStaticAsset(pathname) {
   return (
-    pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/icons/") ||
     pathname.startsWith("/models/") ||
     pathname === "/icon.svg" ||
