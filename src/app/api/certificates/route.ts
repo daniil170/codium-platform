@@ -47,76 +47,87 @@ function serializeCertificate(c: {
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const number = searchParams.get("number")?.trim().toUpperCase();
+  try {
+    const { searchParams } = new URL(req.url);
+    const number = searchParams.get("number")?.trim().toUpperCase();
 
-  // Public QR verification endpoint
-  if (number) {
-    const cert = await prisma.certificate.findUnique({
-      where: { certificateNumber: number },
-      include: {
-        student: {
-          select: {
-            projects: {
-              select: {
-                id: true,
-                title: true,
-                type: true,
-                lesson: true,
-                description: true,
+    // Public QR verification endpoint
+    if (number) {
+      const cert = await prisma.certificate.findUnique({
+        where: { certificateNumber: number },
+        include: {
+          student: {
+            select: {
+              projects: {
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  lesson: true,
+                  description: true,
+                },
+                orderBy: { createdAt: "desc" },
+                take: 6,
               },
-              orderBy: { createdAt: "desc" },
-              take: 6,
             },
           },
         },
-      },
-    });
+      });
 
-    if (!cert) {
+      if (!cert) {
+        return NextResponse.json(
+          { error: "Сертификат с таким номером не найден" },
+          { status: 404 }
+        );
+      }
+
+      return NextResponse.json({
+        certificate: serializeCertificate(cert),
+        portfolioProjects: cert.student.projects,
+      });
+    }
+
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json(
-        { error: "Сертификат с таким номером не найден" },
-        { status: 404 }
+        { error: "Необходима авторизация" },
+        { status: 401 }
       );
     }
 
-    return NextResponse.json({
-      certificate: serializeCertificate(cert),
-      portfolioProjects: cert.student.projects,
-    });
-  }
+    if (user.role === "teacher") {
+      const list = await prisma.certificate.findMany({
+        orderBy: { issuedAt: "desc" },
+      });
+      return NextResponse.json({
+        certificates: list.map(serializeCertificate),
+      });
+    }
 
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
-  }
+    if (user.role === "parent") {
+      const list = await prisma.certificate.findMany({
+        where: { student: { parentId: user.id } },
+        orderBy: { issuedAt: "desc" },
+      });
+      return NextResponse.json({
+        certificates: list.map(serializeCertificate),
+      });
+    }
 
-  if (user.role === "teacher") {
     const list = await prisma.certificate.findMany({
+      where: { studentId: user.id },
       orderBy: { issuedAt: "desc" },
     });
     return NextResponse.json({
       certificates: list.map(serializeCertificate),
     });
+  } catch (err) {
+    console.error("GET /api/certificates error:", err);
+    return NextResponse.json(
+      { error: "Не удалось загрузить сертификаты" },
+      { status: 500 }
+    );
   }
-
-  if (user.role === "parent") {
-    const list = await prisma.certificate.findMany({
-      where: { student: { parentId: user.id } },
-      orderBy: { issuedAt: "desc" },
-    });
-    return NextResponse.json({
-      certificates: list.map(serializeCertificate),
-    });
-  }
-
-  const list = await prisma.certificate.findMany({
-    where: { studentId: user.id },
-    orderBy: { issuedAt: "desc" },
-  });
-  return NextResponse.json({
-    certificates: list.map(serializeCertificate),
-  });
 }
 
 export async function POST(req: Request) {
