@@ -132,3 +132,44 @@ export function isSafeHttpUrl(raw: string): boolean {
     return false;
   }
 }
+
+function getIssuedVaultKey(): Buffer {
+  const seed =
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    "codium-school-local-vault-key";
+  return crypto.createHash("sha256").update(seed).digest();
+}
+
+export function encryptIssuedPassword(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", getIssuedVaultKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("base64")}:${tag.toString("base64")}:${encrypted.toString("base64")}`;
+}
+
+export function decryptIssuedPassword(
+  encoded: string | null | undefined
+): string | null {
+  if (!encoded) return null;
+  try {
+    const parts = encoded.split(":");
+    if (parts.length !== 3) return null;
+    const iv = Buffer.from(parts[0], "base64");
+    const tag = Buffer.from(parts[1], "base64");
+    const ciphertext = Buffer.from(parts[2], "base64");
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      getIssuedVaultKey(),
+      iv
+    );
+    decipher.setAuthTag(tag);
+    return Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    return null;
+  }
+}

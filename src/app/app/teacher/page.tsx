@@ -21,6 +21,7 @@ interface StudentStat {
   id: string;
   name: string;
   email: string;
+  issuedPassword: string | null;
   linkCode: string | null;
   groupId: string | null;
   plan: string;
@@ -35,6 +36,7 @@ interface ParentStat {
   id: string;
   name: string;
   email: string;
+  issuedPassword: string | null;
   children: Array<{ id: string; name: string; email: string }>;
 }
 
@@ -126,6 +128,10 @@ export default function TeacherPage() {
   const [issuedCredentials, setIssuedCredentials] =
     useState<EnrolledCredentials | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [revealedPasswords, setRevealedPasswords] = useState<
+    Record<string, boolean>
+  >({});
+  const [copiedAccountId, setCopiedAccountId] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -375,6 +381,7 @@ export default function TeacherPage() {
       plan: st.plan,
     });
     setNotice(`Новый пароль для ученика ${st.name} сгенерирован!`);
+    await loadDashboard();
   };
 
   const resetParentPassword = async (parent: ParentStat) => {
@@ -401,6 +408,34 @@ export default function TeacherPage() {
       },
     });
     setNotice(`Новый пароль для родителя ${parent.name} сгенерирован!`);
+    await loadDashboard();
+  };
+
+  const toggleRevealPassword = (id: string) => {
+    setRevealedPasswords((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const copySingleAccount = async (
+    id: string,
+    title: string,
+    email: string,
+    password: string
+  ) => {
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://codium-platform.vercel.app";
+    const text = [
+      `${title} — Codium School`,
+      `Вход: ${origin}/login`,
+      `Логин: ${email}`,
+      `Пароль: ${password}`,
+    ].join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopiedAccountId(id);
+    setTimeout(() => {
+      setCopiedAccountId((prev) => (prev === id ? null : prev));
+    }, 2000);
   };
 
   const handleChangeOwnPassword = async (e: React.FormEvent) => {
@@ -881,161 +916,213 @@ export default function TeacherPage() {
 
             <form onSubmit={enrollStudent} className="space-y-4">
               {enrollMode !== "parent_only" && (
-                <div className="space-y-2.5 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950">
                   <div className="text-xs font-bold text-orange-600 dark:text-orange-400">
                     Аккаунт ученика
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                    <input
-                      type="text"
-                      required
-                      value={enrollName}
-                      onChange={(e) => setEnrollName(e.target.value)}
-                      placeholder="Имя и фамилия ученика"
-                      className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                    />
-                    <div className="flex gap-1.5">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Имя и фамилия ученика
+                      </span>
                       <input
                         type="text"
                         required
-                        value={enrollEmail}
-                        onChange={(e) => setEnrollEmail(e.target.value)}
-                        placeholder="name@codium.school"
-                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        value={enrollName}
+                        onChange={(e) => setEnrollName(e.target.value)}
+                        placeholder="Например: Тимур Сериков"
+                        className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEnrollEmail(
-                            suggestCodiumEmail(enrollName || "student", "student")
-                          )
-                        }
-                        className="cursor-pointer rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
-                        title="Создать почту @codium.school из имени"
-                      >
-                        Авто
-                      </button>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={enrollPassword}
-                        onChange={(e) => setEnrollPassword(e.target.value)}
-                        placeholder="Пароль ученика"
-                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEnrollPassword(generateClientPassword(12))
-                        }
-                        className="cursor-pointer rounded-xl bg-zinc-900 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
-                      >
-                        Сгенерировать
-                      </button>
-                    </div>
-                    <div className="flex gap-2">
-                      <select
-                        value={enrollGroupId}
-                        onChange={(e) => setEnrollGroupId(e.target.value)}
-                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
-                      >
-                        {groups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={enrollPlan}
-                        onChange={(e) =>
-                          setEnrollPlan(
-                            e.target.value === "basic" ? "basic" : "extended"
-                          )
-                        }
-                        className="rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
-                      >
-                        <option value="extended">С Коди-ботом</option>
-                        <option value="basic">Базовый</option>
-                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Почта (@codium.school)
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={enrollEmail}
+                          onChange={(e) => setEnrollEmail(e.target.value)}
+                          placeholder="name@codium.school"
+                          className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnrollEmail(
+                              suggestCodiumEmail(enrollName || "student", "student")
+                            )
+                          }
+                          className="shrink-0 cursor-pointer rounded-xl border border-orange-200 bg-white px-3 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
+                          title="Создать почту @codium.school из имени"
+                        >
+                          Авто
+                        </button>
+                      </div>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Пароль ученика (сохраняется для просмотра)
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={enrollPassword}
+                          onChange={(e) => setEnrollPassword(e.target.value)}
+                          placeholder="Пароль ученика"
+                          className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnrollPassword(generateClientPassword(12))
+                          }
+                          className="shrink-0 cursor-pointer rounded-xl bg-zinc-900 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+                        >
+                          Сгенерировать
+                        </button>
+                      </div>
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                          Группа
+                        </span>
+                        <select
+                          value={enrollGroupId}
+                          onChange={(e) => setEnrollGroupId(e.target.value)}
+                          className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <option value="">Без группы</option>
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                          Доступ
+                        </span>
+                        <select
+                          value={enrollPlan}
+                          onChange={(e) =>
+                            setEnrollPlan(
+                              e.target.value === "basic" ? "basic" : "extended"
+                            )
+                          }
+                          className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <option value="extended">С Коди-ботом</option>
+                          <option value="basic">Базовый</option>
+                        </select>
+                      </label>
                     </div>
                   </div>
                 </div>
               )}
 
               {enrollMode !== "student_only" && (
-                <div className="space-y-2.5 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 dark:border-zinc-800 dark:bg-zinc-950">
                   <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
                     Аккаунт родителя (автоматически привязывается к ученику)
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                    <input
-                      type="text"
-                      required
-                      value={enrollParentName}
-                      onChange={(e) => setEnrollParentName(e.target.value)}
-                      placeholder="Имя и фамилия родителя"
-                      className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                    />
-                    <div className="flex gap-1.5">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Имя и фамилия родителя
+                      </span>
                       <input
                         type="text"
                         required
-                        value={enrollParentEmail}
-                        onChange={(e) => setEnrollParentEmail(e.target.value)}
-                        placeholder="parent@codium.school"
-                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        value={enrollParentName}
+                        onChange={(e) => setEnrollParentName(e.target.value)}
+                        placeholder="Например: Айгуль Серикова"
+                        className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEnrollParentEmail(
-                            suggestCodiumEmail(
-                              enrollParentName || "parent",
-                              "parent"
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Почта родителя (@codium.school)
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={enrollParentEmail}
+                          onChange={(e) => setEnrollParentEmail(e.target.value)}
+                          placeholder="parent@codium.school"
+                          className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnrollParentEmail(
+                              suggestCodiumEmail(
+                                enrollParentName || "parent",
+                                "parent"
+                              )
                             )
-                          )
-                        }
-                        className="cursor-pointer rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
-                      >
-                        Авто
-                      </button>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={enrollParentPassword}
-                        onChange={(e) =>
-                          setEnrollParentPassword(e.target.value)
-                        }
-                        placeholder="Пароль родителя"
-                        className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEnrollParentPassword(generateClientPassword(12))
-                        }
-                        className="cursor-pointer rounded-xl bg-zinc-900 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
-                      >
-                        Сгенерировать
-                      </button>
-                    </div>
+                          }
+                          className="shrink-0 cursor-pointer rounded-xl border border-orange-200 bg-white px-3 py-2 text-[11px] font-bold text-orange-600 hover:bg-orange-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-orange-400"
+                        >
+                          Авто
+                        </button>
+                      </div>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                        Пароль родителя (сохраняется для просмотра)
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={enrollParentPassword}
+                          onChange={(e) =>
+                            setEnrollParentPassword(e.target.value)
+                          }
+                          placeholder="Пароль родителя"
+                          className="min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2 font-mono text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnrollParentPassword(generateClientPassword(12))
+                          }
+                          className="shrink-0 cursor-pointer rounded-xl bg-zinc-900 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-zinc-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+                        >
+                          Сгенерировать
+                        </button>
+                      </div>
+                    </label>
+
                     {enrollMode === "parent_only" && (
-                      <select
-                        value={enrollParentLinkStudentId}
-                        onChange={(e) =>
-                          setEnrollParentLinkStudentId(e.target.value)
-                        }
-                        className="rounded-xl border border-orange-200 bg-white px-2.5 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
-                      >
-                        <option value="">Без привязки к ученику</option>
-                        {studentStats.map((st) => (
-                          <option key={st.id} value={st.id}>
-                            Привязать к: {st.name}
-                          </option>
-                        ))}
-                      </select>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                          Привязать к ученику
+                        </span>
+                        <select
+                          value={enrollParentLinkStudentId}
+                          onChange={(e) =>
+                            setEnrollParentLinkStudentId(e.target.value)
+                          }
+                          className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <option value="">Без привязки к ученику</option>
+                          {studentStats.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name} ({st.email})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     )}
                   </div>
                 </div>
@@ -1105,79 +1192,126 @@ export default function TeacherPage() {
           <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h2 className="font-bold">Ученики и группы ({studentStats.length})</h2>
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[880px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
-                    <th className="pb-2">Ученик</th>
-                    <th className="pb-2">Группа</th>
-                    <th className="pb-2">Родитель</th>
-                    <th className="pb-2">Посещаемость</th>
-                    <th className="pb-2">Принято ДЗ</th>
-                    <th className="pb-2">Опыт / Монеты</th>
-                    <th className="pb-2">Пароль</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Ученик</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Группа</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Родитель</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Активность</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Выданный пароль</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
-                  {studentStats.map((st) => (
-                    <tr key={st.id}>
-                      <td className="py-3">
-                        <div className="font-semibold">{st.name}</div>
-                        <div className="font-mono text-[11px] text-zinc-400">
-                          {st.email}
-                        </div>
-                      </td>
-                      <td className="py-3">
-                        <select
-                          value={st.groupId ?? ""}
-                          onChange={(e) => changeStudentGroup(st.id, e.target.value)}
-                          className="rounded-lg border border-orange-200 bg-[#FFFBF7] px-2 py-1 text-xs font-semibold outline-none dark:border-zinc-700 dark:bg-zinc-950"
-                        >
-                          <option value="">Без группы</option>
-                          {groups.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-3">
-                        {st.parent ? (
-                          <div>
-                            <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                              {st.parent.name}
-                            </div>
-                            <div className="font-mono text-[11px] text-zinc-400">
-                              {st.parent.email}
-                            </div>
+                  {studentStats.map((st) => {
+                    const shown = Boolean(revealedPasswords[st.id]);
+                    return (
+                      <tr key={st.id} className="align-middle">
+                        <td className="px-3 py-3.5">
+                          <div className="font-semibold text-zinc-900 dark:text-white">
+                            {st.name}
                           </div>
-                        ) : (
-                          <span className="font-mono text-[11px] text-zinc-400">
-                            Код: {st.linkCode ?? "—"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3">{st.attendance}</td>
-                      <td className="py-3">{st.hwDone}</td>
-                      <td className="py-3">
-                        <span className="font-bold text-orange-500">
-                          {st.xp} XP
-                        </span>{" "}
-                        ·{" "}
-                        <span className="font-semibold text-indigo-500">
-                          {st.coins} CC
-                        </span>
-                      </td>
-                      <td className="py-3">
-                        <button
-                          type="button"
-                          onClick={() => resetStudentPassword(st)}
-                          className="cursor-pointer rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
-                        >
-                          Сгенерировать пароль
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          <div className="font-mono text-[11px] text-zinc-400">
+                            {st.email}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <select
+                            value={st.groupId ?? ""}
+                            onChange={(e) =>
+                              changeStudentGroup(st.id, e.target.value)
+                            }
+                            className="min-w-[140px] rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-1.5 text-xs font-semibold outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                          >
+                            <option value="">Без группы</option>
+                            {groups.map((g) => (
+                              <option key={g.id} value={g.id}>
+                                {g.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          {st.parent ? (
+                            <div>
+                              <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                                {st.parent.name}
+                              </div>
+                              <div className="font-mono text-[11px] text-zinc-400">
+                                {st.parent.email}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-[11px] text-zinc-400">
+                              Код: {st.linkCode ?? "—"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs whitespace-nowrap">
+                          <div className="font-semibold text-zinc-700 dark:text-zinc-300">
+                            Посещ.: {st.attendance} · ДЗ: {st.hwDone}
+                          </div>
+                          <div className="mt-0.5">
+                            <span className="font-bold text-orange-500">
+                              {st.xp} XP
+                            </span>{" "}
+                            ·{" "}
+                            <span className="font-semibold text-indigo-500">
+                              {st.coins} CC
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {st.issuedPassword ? (
+                              <>
+                                <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200">
+                                  {shown ? st.issuedPassword : "••••••••••••"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRevealPassword(st.id)}
+                                  className="cursor-pointer rounded-lg border border-zinc-200 px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                >
+                                  {shown ? "Скрыть" : "Показать"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copySingleAccount(
+                                      st.id,
+                                      `Ученик ${st.name}`,
+                                      st.email,
+                                      st.issuedPassword!
+                                    )
+                                  }
+                                  className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                                >
+                                  {copiedAccountId === st.id
+                                    ? "Скопировано!"
+                                    : "Копировать"}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-zinc-400">
+                                Создан до обновления
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => resetStudentPassword(st)}
+                              className="cursor-pointer rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-orange-300"
+                              title="Сбросить старый и сгенерировать новый пароль"
+                            >
+                              {st.issuedPassword
+                                ? "Сбросить"
+                                : "Сгенерировать пароль"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1189,41 +1323,85 @@ export default function TeacherPage() {
               Аккаунты родителей @codium.school ({parents.length})
             </h2>
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[780px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-orange-100 text-xs text-zinc-500 dark:border-zinc-800">
-                    <th className="pb-2">Родитель</th>
-                    <th className="pb-2">Логин (@codium.school)</th>
-                    <th className="pb-2">Ученик</th>
-                    <th className="pb-2">Пароль</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Родитель</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Логин (@codium.school)</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Ученик</th>
+                    <th className="px-3 pb-3 font-semibold whitespace-nowrap">Выданный пароль</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-orange-100/60 dark:divide-zinc-800">
-                  {parents.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-3 font-semibold">{p.name}</td>
-                      <td className="py-3 font-mono text-xs text-zinc-500">
-                        {p.email}
-                      </td>
-                      <td className="py-3 text-xs text-zinc-600 dark:text-zinc-300">
-                        {p.children.length > 0
-                          ? p.children.map((c) => c.name).join(", ")
-                          : "Не привязан"}
-                      </td>
-                      <td className="py-3">
-                        <button
-                          type="button"
-                          onClick={() => resetParentPassword(p)}
-                          className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-indigo-300"
-                        >
-                          Сгенерировать пароль
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {parents.map((p) => {
+                    const shown = Boolean(revealedPasswords[p.id]);
+                    return (
+                      <tr key={p.id} className="align-middle">
+                        <td className="px-3 py-3.5 font-semibold text-zinc-900 dark:text-white">
+                          {p.name}
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs text-zinc-500">
+                          {p.email}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs text-zinc-600 dark:text-zinc-300">
+                          {p.children.length > 0
+                            ? p.children.map((c) => c.name).join(", ")
+                            : "Не привязан"}
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {p.issuedPassword ? (
+                              <>
+                                <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200">
+                                  {shown ? p.issuedPassword : "••••••••••••"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRevealPassword(p.id)}
+                                  className="cursor-pointer rounded-lg border border-zinc-200 px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                >
+                                  {shown ? "Скрыть" : "Показать"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copySingleAccount(
+                                      p.id,
+                                      `Родитель ${p.name}`,
+                                      p.email,
+                                      p.issuedPassword!
+                                    )
+                                  }
+                                  className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                                >
+                                  {copiedAccountId === p.id
+                                    ? "Скопировано!"
+                                    : "Копировать"}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-zinc-400">
+                                Создан до обновления
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => resetParentPassword(p)}
+                              className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-indigo-300"
+                              title="Сбросить старый и сгенерировать новый пароль"
+                            >
+                              {p.issuedPassword
+                                ? "Сбросить"
+                                : "Сгенерировать пароль"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {parents.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="py-4 text-xs text-zinc-500">
+                      <td colSpan={4} className="px-3 py-4 text-xs text-zinc-500">
                         Аккаунты родителей появятся здесь после выдачи доступов выше.
                       </td>
                     </tr>

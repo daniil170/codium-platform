@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { generateInviteCode } from "@/lib/security";
+import { decryptIssuedPassword, generateInviteCode } from "@/lib/security";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -30,6 +30,7 @@ export async function GET() {
           id: true,
           name: true,
           email: true,
+          issuedPasswordEncrypted: true,
           children: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -70,6 +71,7 @@ export async function GET() {
       id: st.id,
       name: st.name,
       email: st.email,
+      issuedPassword: decryptIssuedPassword(st.issuedPasswordEncrypted),
       linkCode: st.linkCode,
       groupId: st.groupId,
       plan: st.plan,
@@ -115,7 +117,13 @@ export async function GET() {
       inviteCode: g.inviteCode,
     })),
     studentStats,
-    parents,
+    parents: parents.map((p) => ({
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      issuedPassword: decryptIssuedPassword(p.issuedPasswordEncrypted),
+      children: p.children,
+    })),
     homeworks,
     lessons,
     leads,
