@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendPushToUsers } from "@/lib/push";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
         ...(targetType === "group" && groupId ? { groupId } : {}),
         ...(targetType === "student" && studentId ? { id: studentId } : {}),
       },
-      select: { id: true },
+      select: { id: true, parentId: true },
     });
 
     if (students.length === 0) {
@@ -103,6 +104,16 @@ export async function POST(req: Request) {
         })),
       }),
     ]);
+
+    const pushTargets = students.flatMap((s) =>
+      s.parentId ? [s.id, s.parentId] : [s.id]
+    );
+    await sendPushToUsers(pushTargets, {
+      title: `Новое ДЗ · Урок ${lessonNumber}`,
+      body: title.slice(0, 120),
+      url: "/app",
+      tag: `hw-new-${lessonNumber}`,
+    });
 
     return NextResponse.json({ ok: true, createdCount: students.length });
   }
@@ -176,10 +187,17 @@ export async function PATCH(req: Request) {
     .slice(0, 1000);
   const bonusXp = Number(body?.bonusXp ?? 0) || 0;
 
-  const hw = await prisma.homework.findUnique({ where: { id: homeworkId } });
+  const hw = await prisma.homework.findUnique({
+    where: { id: homeworkId },
+    include: { student: { select: { parentId: true } } },
+  });
   if (!hw) {
     return NextResponse.json({ error: "Задание не найдено" }, { status: 404 });
   }
+
+  const pushRecipients = hw.student.parentId
+    ? [hw.studentId, hw.student.parentId]
+    : [hw.studentId];
 
   if (action === "revision") {
     const [updated] = await prisma.$transaction([
@@ -194,6 +212,12 @@ export async function PATCH(req: Request) {
         },
       }),
     ]);
+    await sendPushToUsers(pushRecipients, {
+      title: `Домашка (Урок ${hw.lessonNumber}) — на доработку`,
+      body: teacherComment || "Преподаватель оставил комментарий — проверьте задание",
+      url: "/app",
+      tag: `hw-review-${hw.id}`,
+    });
     return NextResponse.json({ homework: updated });
   }
 
@@ -225,6 +249,15 @@ export async function PATCH(req: Request) {
       },
     }),
   ]);
+
+  await sendPushToUsers(pushRecipients, {
+    title: `Домашка принята! +${totalXp} XP`,
+    body: teacherComment
+      ? `Урок ${hw.lessonNumber}: «${teacherComment}»`
+      : `Задание по Уроку ${hw.lessonNumber} зачтено (+${totalCoins} CC)`,
+    url: "/app",
+    tag: `hw-approved-${hw.id}`,
+  });
 
   return NextResponse.json({ homework: updated });
 }

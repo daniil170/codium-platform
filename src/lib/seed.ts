@@ -16,6 +16,7 @@ export async function ensureSeeded(): Promise<void> {
 export async function resetDatabase(): Promise<void> {
   seedPromise = null;
   await prisma.$transaction([
+    prisma.pushSubscription.deleteMany(),
     prisma.attendance.deleteMany(),
     prisma.activityLog.deleteMany(),
     prisma.certificate.deleteMany(),

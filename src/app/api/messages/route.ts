@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { callGemini, checkChildSafety } from "@/lib/ai";
 import { publishRealtimeEvent } from "@/lib/realtime";
+import { sendPushToUsers } from "@/lib/push";
 import { checkRateLimit } from "@/lib/security";
 
 async function ensureThread({
@@ -307,6 +308,39 @@ export async function POST(req: Request) {
   }
 
   publishRealtimeEvent("messages", thread.id);
+
+  // Send Web Push notification to recipient(s)
+  if (thread.kind === "dm") {
+    const recipientId =
+      thread.participantAId === user.id
+        ? thread.participantBId
+        : thread.participantAId;
+    if (recipientId) {
+      await sendPushToUsers([recipientId], {
+        title: `Сообщение от ${user.name}`,
+        body: text.slice(0, 120),
+        url: "/app/messages",
+        tag: `msg-${thread.id}`,
+      });
+    }
+  } else if (thread.kind === "group" && thread.groupId) {
+    const groupRecipients = await prisma.user.findMany({
+      where: {
+        id: { not: user.id },
+        OR: [{ groupId: thread.groupId }, { role: "teacher" }],
+      },
+      select: { id: true },
+    });
+    await sendPushToUsers(
+      groupRecipients.map((u) => u.id),
+      {
+        title: `${thread.name}: ${user.name}`,
+        body: text.slice(0, 120),
+        url: "/app/messages",
+        tag: `msg-${thread.id}`,
+      }
+    );
+  }
 
   return NextResponse.json({
     message: createdMsg,
