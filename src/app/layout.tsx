@@ -28,9 +28,6 @@ export const metadata: Metadata = {
   title: "Codium School",
   description:
     "Интерактивная онлайн-школа и собственная платформа по промпт-инжинирингу, ИИ и программированию для учеников 4–6 классов.",
-  icons: {
-    icon: "/avatar.png",
-  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
