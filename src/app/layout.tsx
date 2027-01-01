@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, JetBrains_Mono, Onest } from "next/font/google";
 import "./globals.css";
 import { CodiBotAssistantWidget } from "@/components/robot/CodiBotAssistantWidget";
+import { PwaManager } from "@/components/PwaManager";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,10 +25,29 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin", "cyrillic"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFBF7" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090B" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "Codium School",
+  applicationName: "Codium School",
   description:
     "Интерактивная онлайн-школа и собственная платформа по промпт-инжинирингу, ИИ и программированию для учеников 4–6 классов.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Codium School",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -42,6 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <CodiBotAssistantWidget />
           </Suspense>
+          <PwaManager />
         </div>
       </body>
     </html>
