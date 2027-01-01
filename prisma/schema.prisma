@@ -42,8 +42,9 @@ model User {
   activities   ActivityLog[]
   attendances  Attendance[]
   savedPrompts SavedPrompt[]
-  reactions    ProjectReaction[]
-  certificates Certificate[]
+  reactions         ProjectReaction[]
+  certificates      Certificate[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Group {
@@ -269,4 +270,16 @@ model Certificate {
 
   studentId String
   student   User   @relation(fields: [studentId], references: [id])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

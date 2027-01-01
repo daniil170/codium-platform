@@ -523,6 +523,30 @@ async function runTests() {
     const publicPage = await anon.fetch(`/cert/${encodeURIComponent(certNumber)}`);
     assert.equal(publicPage.status, 200);
 
+    // 11b. Web Push subscriptions API checks
+    assert.equal((await anon.fetch("/api/push")).status, 401);
+    const pushKeyRes = await student.fetch("/api/push");
+    assert.equal(pushKeyRes.status, 200);
+    const pushKeyJson = await pushKeyRes.json();
+    assert.ok(pushKeyJson.publicKey && pushKeyJson.publicKey.length > 30);
+
+    const testEndpoint = "https://fcm.googleapis.com/fcm/send/e2e-test-endpoint";
+    assert.equal(
+      (
+        await student.json("/api/push", {
+          endpoint: testEndpoint,
+          keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8p8REfXRs", auth: "tBHItJI5svbpez7KI4CCXg" },
+        })
+      ).status,
+      200
+    );
+    assert.equal(
+      (
+        await student.json("/api/push", { endpoint: testEndpoint }, "DELETE")
+      ).status,
+      200
+    );
+
     // 12. Brute-force lockout check: 5 wrong passwords lock account (423)
     const brute = new CookieClient();
     for (let i = 0; i < 4; i += 1) {

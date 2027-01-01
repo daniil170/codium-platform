@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { RobotIcon } from "./RobotIcon";
 import { useUser } from "./UserProvider";
+import { PushBellButton } from "./PushBellButton";
 import type { UserRole } from "@/lib/auth";
 
 const SHOW_EMULATORS =
@@ -136,6 +137,8 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </div>
               )}
+
+              <PushBellButton />
 
               <button
                 type="button"

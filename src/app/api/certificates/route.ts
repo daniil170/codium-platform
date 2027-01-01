@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendPushToUsers } from "@/lib/push";
 import {
   formatRuCertificateDate,
   parseSkillsJson,
@@ -238,6 +239,16 @@ export async function POST(req: Request) {
       },
     }),
   ]);
+
+  const certRecipients = student.parentId
+    ? [student.id, student.parentId]
+    : [student.id];
+  await sendPushToUsers(certRecipients, {
+    title: "Выдан сертификат Codium School!",
+    body: `${student.name} получил(а) сертификат № ${certificateNumber}. Откройте для скачивания в PDF.`,
+    url: `/cert/${certificateNumber}`,
+    tag: `cert-${certificateNumber}`,
+  });
 
   return NextResponse.json({
     certificate: serializeCertificate(created),

@@ -84,3 +84,68 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Web Push Notifications (RFC 8030 / VAPID)
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let data = {
+    title: "Codium School",
+    body: "Новое уведомление на платформе",
+    url: "/app",
+    tag: "codium-notification",
+  };
+
+  try {
+    const parsed = event.data.json();
+    if (parsed && typeof parsed === "object") {
+      data = {
+        title: parsed.title || data.title,
+        body: parsed.body || data.body,
+        url: parsed.url || data.url,
+        tag: parsed.tag || data.tag,
+      };
+    }
+  } catch {
+    data.body = event.data.text() || data.body;
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: data.tag,
+      renotify: true,
+      data: { url: data.url },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification.data && event.notification.data.url) || "/app";
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (
+            client.url.startsWith(self.location.origin) &&
+            "focus" in client
+          ) {
+            if ("navigate" in client) {
+              client.navigate(targetUrl).catch(() => {});
+            }
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
+  );
+});
