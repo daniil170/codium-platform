@@ -24,17 +24,37 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const parentName = String(body?.parentName ?? "").trim().slice(0, 80);
-    const childName = String(body?.childName ?? "").trim().slice(0, 80);
+    const pFirst = String(body?.parentFirstName ?? "").trim();
+    const pLast = String(body?.parentLastName ?? "").trim();
+    const cFirst = String(body?.childFirstName ?? "").trim();
+    const cLast = String(body?.childLastName ?? "").trim();
+
+    const parentName = (
+      pFirst && pLast
+        ? `${pFirst} ${pLast}`
+        : String(body?.parentName ?? "").trim()
+    ).slice(0, 80);
+    const childName = (
+      cFirst && cLast
+        ? `${cFirst} ${cLast}`
+        : String(body?.childName ?? "").trim()
+    ).slice(0, 80);
+
     const childAge = String(body?.childAge ?? "4–6 класс")
       .trim()
       .slice(0, 40);
     const contact = String(body?.contact ?? "").trim().slice(0, 120);
     const plan = body?.plan === "basic" ? "basic" : "extended";
 
-    if (parentName.length < 2 || childName.length < 2 || contact.length < 4) {
+    const parentParts = parentName.split(/\s+/).filter((p) => p.length >= 2);
+    const childParts = childName.split(/\s+/).filter((p) => p.length >= 2);
+
+    if (parentParts.length < 2 || childParts.length < 2 || contact.length < 4) {
       return NextResponse.json(
-        { error: "Заполните имя родителя, имя ребёнка и контакт для связи" },
+        {
+          error:
+            "Укажите имя и фамилию родителя, имя и фамилию ученика и контакт для связи",
+        },
         { status: 400 }
       );
     }
