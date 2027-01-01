@@ -4,6 +4,7 @@ import { useState } from "react";
 
 interface TeamMember {
   id: string;
+  initials: string;
   name: string;
   role: string;
   bio: string;
@@ -13,24 +14,27 @@ interface TeamMember {
 const TEAM: TeamMember[] = [
   {
     id: "daniil",
-    name: "Даниил Ивакин",
-    role: "Основатель & Fullstack-разработчик",
-    bio: "Отвечает за архитектуру платформы, AI-песочницу, редактор кода и техническое развитие Codium School.",
-    focus: ["Next.js & TypeScript", "AI-песочница", "Редактор кода"],
+    initials: "ID",
+    name: "Ivakin Daniil",
+    role: "Co-Founder & CEO",
+    bio: "Отвечает за стратегию развития школы, концепцию платформы, отбор учеников и качество обучения для 4–6 классов.",
+    focus: ["Стратегия & продукт", "Запуск курсов", "Работа с родителями"],
   },
   {
-    id: "adil",
-    name: "Адиль",
-    role: "Продуктовый дизайнер & Методолог",
-    bio: "Проектирует интерфейсы, учебную программу на 16 уроков и систему геймификации с лигами и XP.",
-    focus: ["UI/UX дизайн", "Методология 4–6 кл.", "Геймификация & XP"],
+    id: "adilzhan",
+    initials: "DA",
+    name: "Dutpayev Adilzhan",
+    role: "Co-Founder & CTO",
+    bio: "Создаёт техническую архитектуру платформы, 3D-помощника Коди-Бота, ИИ-песочницу, редактор кода и систему видеосозвонов.",
+    focus: ["Архитектура & Backend", "AI-песочница & 3D", "Инфраструктура"],
   },
   {
     id: "mentors",
-    name: "Команда наставников",
-    role: "Преподаватели живых созвонов",
-    bio: "Помогают ученикам 4–6 классов шаг за шагом осваивать ИИ и программирование в мини-группах.",
-    focus: ["Мини-группы 6–8 детей", "Разбор проектов", "Поддержка родителей"],
+    initials: "CM",
+    name: "Codium Mentors",
+    role: "Lead Instructors & Mentors",
+    bio: "Проводят живые онлайн-созвоны в мини-группах, разбирают домашние задания и помогают каждому ребёнку дойти до готового проекта.",
+    focus: ["Живые созвоны", "Проверка ДЗ", "Поддержка учеников"],
   },
 ];
 
@@ -55,7 +59,7 @@ export function TeamSection() {
             >
               <div className="flex items-center justify-between">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500/15 text-sm font-bold text-orange-500">
-                  {member.name.slice(0, 2).toUpperCase()}
+                  {member.initials}
                 </div>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
