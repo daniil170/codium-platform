@@ -79,7 +79,7 @@ export default function Home() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3.5 py-1 text-xs font-semibold text-orange-600 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-400">
-                Для учеников 3–4 классов (8–11 лет)
+                Для учеников 4–6 классов · Бесплатный пробный курс
               </div>
               <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl">
                 Онлайн-школа ИИ и программирования с{" "}
@@ -154,7 +154,7 @@ export default function Home() {
 
             <div className="flex flex-col items-start justify-between gap-2 border-t border-orange-100 pt-5 text-xs sm:flex-row sm:items-center dark:border-zinc-800">
               <p>© 2026 Codium School. Все права защищены.</p>
-              <p>Онлайн-школа ИИ и программирования для детей 8–11 лет · Пилотный поток</p>
+              <p>Онлайн-школа ИИ и программирования для учеников 4–6 классов · Бесплатный пробный курс</p>
             </div>
           </div>
         </footer>

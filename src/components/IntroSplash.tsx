@@ -60,7 +60,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
         <span className="ml-0.5 inline-block h-6 w-0.5 animate-pulse bg-orange-500 align-middle" />
       </p>
       <p className="mt-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-        Онлайн-школа ИИ и программирования для детей 8–11 лет
+        Онлайн-школа ИИ и программирования для учеников 4–6 классов
       </p>
 
       <button
