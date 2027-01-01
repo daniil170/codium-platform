@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   BCRYPT_COST,
+  encryptIssuedPassword,
   generateSecureLinkCode,
   generateSecurePassword,
   validatePasswordStrength,
@@ -74,6 +75,7 @@ export async function POST(req: Request) {
         name: parentName,
         email: parentEmail,
         passwordHash: parentHash,
+        issuedPasswordEncrypted: encryptIssuedPassword(plainParentPassword),
         role: "parent",
         xp: 0,
         coins: 0,
@@ -217,6 +219,7 @@ export async function POST(req: Request) {
           name: parentName,
           email: parentEmail,
           passwordHash: parentHash,
+          issuedPasswordEncrypted: encryptIssuedPassword(plainParentPassword),
           role: "parent",
           xp: 0,
           coins: 0,
@@ -233,6 +236,7 @@ export async function POST(req: Request) {
         name,
         email,
         passwordHash,
+        issuedPasswordEncrypted: encryptIssuedPassword(plainPassword),
         role: "student",
         xp: 50,
         coins: 100,
@@ -346,6 +350,7 @@ export async function PATCH(req: Request) {
       where: { id: targetUser.id },
       data: {
         passwordHash,
+        issuedPasswordEncrypted: encryptIssuedPassword(newPassword),
         tokenVersion: { increment: 1 },
         failedLoginAttempts: 0,
         lockedUntil: null,

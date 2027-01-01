@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import {
   BCRYPT_COST,
   checkRateLimit,
+  encryptIssuedPassword,
   validatePasswordStrength,
 } from "@/lib/security";
 
@@ -62,6 +63,8 @@ export async function POST(req: Request) {
     where: { id: user.id },
     data: {
       passwordHash,
+      issuedPasswordEncrypted:
+        user.role === "teacher" ? null : encryptIssuedPassword(newPassword),
       tokenVersion: { increment: 1 },
       failedLoginAttempts: 0,
       lockedUntil: null,
