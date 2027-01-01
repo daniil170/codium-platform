@@ -250,17 +250,6 @@ export async function POST(req: Request) {
       },
     });
 
-    await tx.homework.create({
-      data: {
-        lessonNumber: 1,
-        title: "Собери промпт из 4 блоков для своей идеи сайта",
-        status: "todo",
-        xp: 100,
-        coinsReward: 40,
-        studentId: student.id,
-      },
-    });
-
     await tx.activityLog.create({
       data: {
         userId: student.id,
