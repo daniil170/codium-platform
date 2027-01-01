@@ -110,6 +110,18 @@ export default function TeacherPage() {
   const [attLessonId, setAttLessonId] = useState("");
   const [attStudentId, setAttStudentId] = useState("");
 
+  // Homework manual creation state
+  const [hwLessonNumber, setHwLessonNumber] = useState("1");
+  const [hwTitle, setHwTitle] = useState("");
+  const [hwXp, setHwXp] = useState("100");
+  const [hwCoins, setHwCoins] = useState("40");
+  const [hwTargetType, setHwTargetType] = useState<"all" | "group" | "student">(
+    "all"
+  );
+  const [hwTargetGroupId, setHwTargetGroupId] = useState("");
+  const [hwTargetStudentId, setHwTargetStudentId] = useState("");
+  const [creatingHw, setCreatingHw] = useState(false);
+
   // Student & Parent enrollment from lead or manual
   const [enrollMode, setEnrollMode] = useState<
     "pair" | "student_only" | "parent_only"
@@ -178,6 +190,8 @@ export default function TeacherPage() {
       setEnrollParentLinkStudentId(
         (prev) => prev || data.studentStats?.[0]?.id || ""
       );
+      setHwTargetGroupId((prev) => prev || data.groups?.[0]?.id || "");
+      setHwTargetStudentId((prev) => prev || data.studentStats?.[0]?.id || "");
     }
     if (certRes.ok) {
       const certData = await certRes.json();
@@ -210,6 +224,8 @@ export default function TeacherPage() {
           setCertStudentId(data.studentStats?.[0]?.id || "");
           setEnrollGroupId(data.groups?.[0]?.id || "");
           setEnrollParentLinkStudentId(data.studentStats?.[0]?.id || "");
+          setHwTargetGroupId(data.groups?.[0]?.id || "");
+          setHwTargetStudentId(data.studentStats?.[0]?.id || "");
         }
         if (certData) {
           setCertificates(certData.certificates ?? []);
@@ -486,6 +502,50 @@ export default function TeacherPage() {
     }
     await navigator.clipboard.writeText(lines.join("\n"));
     setCopiedCreds(true);
+  };
+
+  const createHomework = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hwTitle.trim() || creatingHw) return;
+    setCreatingHw(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/homeworks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lessonNumber: Number(hwLessonNumber) || 1,
+          title: hwTitle.trim(),
+          xp: Number(hwXp) || 100,
+          coinsReward: Number(hwCoins) || 40,
+          targetType: hwTargetType,
+          groupId: hwTargetGroupId || undefined,
+          studentId: hwTargetStudentId || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || "Не удалось добавить домашнее задание");
+        return;
+      }
+      setHwTitle("");
+      setNotice(
+        `Домашнее задание выдано (учеников: ${data.createdCount ?? 1})!`
+      );
+      await loadDashboard();
+    } finally {
+      setCreatingHw(false);
+    }
+  };
+
+  const deleteHomework = async (id: string) => {
+    const res = await fetch(`/api/homeworks?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setNotice("Домашнее задание удалено.");
+      await loadDashboard();
+    }
   };
 
   const reviewHomework = async (
@@ -1415,83 +1475,237 @@ export default function TeacherPage() {
 
       {/* TAB 2: HOMEWORK QUEUE */}
       {activeTab === "homeworks" && (
-        <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="font-bold">Очередь проверки домашних заданий</h2>
-          <div className="mt-4 space-y-3">
-            {homeworks.length === 0 && (
-              <p className="text-xs text-zinc-500">Домашних заданий пока нет.</p>
-            )}
-            {homeworks.map((hw) => (
-              <div
-                key={hw.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+        <div className="space-y-5">
+          {/* Create Homework Form */}
+          <form
+            onSubmit={createHomework}
+            className="space-y-3 rounded-2xl border border-orange-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <div>
+              <h2 className="font-bold">Добавить домашнее задание</h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Выдайте задание по нужному уроку всем ученикам, конкретной группе или одному ученику.
+              </p>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                  Кому выдать
+                </span>
+                <select
+                  value={hwTargetType}
+                  onChange={(e) =>
+                    setHwTargetType(
+                      e.target.value === "group"
+                        ? "group"
+                        : e.target.value === "student"
+                          ? "student"
+                          : "all"
+                    )
+                  }
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <option value="all">Всем ученикам</option>
+                  <option value="group">Выбранной группе</option>
+                  <option value="student">Конкретному ученику</option>
+                </select>
+              </label>
+
+              {hwTargetType === "group" && (
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                    Группа
+                  </span>
+                  <select
+                    value={hwTargetGroupId}
+                    onChange={(e) => setHwTargetGroupId(e.target.value)}
+                    className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                  >
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {hwTargetType === "student" && (
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                    Ученик
+                  </span>
+                  <select
+                    value={hwTargetStudentId}
+                    onChange={(e) => setHwTargetStudentId(e.target.value)}
+                    className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs font-semibold outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                  >
+                    {studentStats.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                  Номер урока
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={64}
+                  required
+                  value={hwLessonNumber}
+                  onChange={(e) => setHwLessonNumber(e.target.value)}
+                  className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                    Награда XP
+                  </span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={500}
+                    value={hwXp}
+                    onChange={(e) => setHwXp(e.target.value)}
+                    className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                    Монеты CC
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={hwCoins}
+                    onChange={(e) => setHwCoins(e.target.value)}
+                    className="w-full rounded-xl border border-orange-200 bg-[#FFFBF7] px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-950"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                required
+                value={hwTitle}
+                onChange={(e) => setHwTitle(e.target.value)}
+                placeholder="Что нужно сделать (например: Собрать страницу-визитку в HTML/CSS)"
+                className="min-w-[240px] flex-1 rounded-xl border border-orange-200 bg-[#FFFBF7] px-3.5 py-2 text-xs outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-950"
+              />
+              <button
+                type="submit"
+                disabled={creatingHw || studentStats.length === 0}
+                className="cursor-pointer rounded-xl bg-orange-500 px-4 py-2 text-xs font-bold text-white hover:bg-orange-600 disabled:opacity-50"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-orange-500">
-                      {hw.student?.name ?? "Ученик"} · Урок {hw.lessonNumber}
-                    </span>
-                    <span className="rounded-full bg-zinc-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                      {hw.status}
-                    </span>
+                {creatingHw ? "Добавляем..." : "Выдать домашнее задание"}
+              </button>
+            </div>
+          </form>
+
+          {/* Homework List */}
+          <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 className="font-bold">
+              Домашние задания и очередь проверки ({homeworks.length})
+            </h2>
+            <div className="mt-4 space-y-3">
+              {homeworks.length === 0 && (
+                <p className="text-xs text-zinc-500">
+                  Домашних заданий пока нет — добавьте первое в форме выше.
+                </p>
+              )}
+              {homeworks.map((hw) => (
+                <div
+                  key={hw.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-orange-500">
+                        {hw.student?.name ?? "Ученик"} · Урок {hw.lessonNumber}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-zinc-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          {hw.status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteHomework(hw.id)}
+                          className="cursor-pointer rounded-lg border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                        >
+                          Удалить
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mt-1 font-bold">{hw.title}</div>
+                    {hw.submissionText && (
+                      <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                        Ответ: {hw.submissionText}
+                      </p>
+                    )}
+                    {hw.submissionCode && (
+                      <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-900 p-2.5 font-mono text-[11px] text-orange-300">
+                        {hw.submissionCode}
+                      </pre>
+                    )}
                   </div>
-                  <div className="mt-1 font-bold">{hw.title}</div>
-                  {hw.submissionText && (
-                    <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                      Ответ: {hw.submissionText}
-                    </p>
-                  )}
-                  {hw.submissionCode && (
-                    <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-900 p-2.5 font-mono text-[11px] text-orange-300">
-                      {hw.submissionCode}
-                    </pre>
+
+                  {hw.status === "approved" ? (
+                    <span className="self-start rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      Принято (+{hw.xp} XP)
+                      {hw.teacherComment ? ` · «${hw.teacherComment}»` : ""}
+                    </span>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={comments[hw.id] ?? ""}
+                        onChange={(e) =>
+                          setComments((prev) => ({
+                            ...prev,
+                            [hw.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Комментарий ученику..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => reviewHomework(hw.id, "approve", 0)}
+                        className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                      >
+                        Зачесть (+{hw.xp} XP)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reviewHomework(hw.id, "approve", 30)}
+                        className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        Креатив (+{hw.xp + 30} XP)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reviewHomework(hw.id, "revision")}
+                        className="cursor-pointer rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
+                      >
+                        На доработку
+                      </button>
+                    </div>
                   )}
                 </div>
-
-                {hw.status === "approved" ? (
-                  <span className="self-start rounded-xl bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                    Принято (+{hw.xp} XP)
-                    {hw.teacherComment ? ` · «${hw.teacherComment}»` : ""}
-                  </span>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={comments[hw.id] ?? ""}
-                      onChange={(e) =>
-                        setComments((prev) => ({
-                          ...prev,
-                          [hw.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="Комментарий ученику..."
-                      className="min-w-[200px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => reviewHomework(hw.id, "approve", 0)}
-                      className="cursor-pointer rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
-                    >
-                      Зачесть (+{hw.xp} XP)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reviewHomework(hw.id, "approve", 30)}
-                      className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Креатив (+{hw.xp + 30} XP)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reviewHomework(hw.id, "revision")}
-                      className="cursor-pointer rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-zinc-600 hover:border-rose-400 dark:border-zinc-700 dark:text-zinc-300"
-                    >
-                      На доработку
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}
