@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="codiumBody" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7D29" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+    <linearGradient id="codiumEar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#5B52F0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Purple side ears -->
+  <rect x="2" y="21" width="12" height="22" rx="5" fill="url(#codiumEar)" />
+  <rect x="50" y="21" width="12" height="22" rx="5" fill="url(#codiumEar)" />
+
+  <!-- Orange robot head -->
+  <rect x="8" y="9" width="48" height="46" rx="14" fill="url(#codiumBody)" />
+
+  <!-- Dark visor screen -->
+  <rect x="16" y="17" width="32" height="30" rx="8.5" fill="#111318" />
+
+  <!-- Happy eyes (^ ^) and smile -->
+  <path
+    d="M21.5 30.5L25.8 26.2L30.1 30.5"
+    stroke="#FFFFFF"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M33.9 30.5L38.2 26.2L42.5 30.5"
+    stroke="#FFFFFF"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M26.2 36.2C28.4 40 35.6 40 37.8 36.2"
+    stroke="#FFFFFF"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+</svg>
