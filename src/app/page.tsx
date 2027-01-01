@@ -9,6 +9,7 @@ import { HeroPreviewWidget } from "@/components/HeroPreviewWidget";
 import { TeamSection } from "@/components/TeamSection";
 import { IntroSplash } from "@/components/IntroSplash";
 import { TrialSignupSection } from "@/components/TrialSignupSection";
+import { FaqSection } from "@/components/FaqSection";
 
 export default function Home() {
   const [dark, setDark] = useState(false);
@@ -33,11 +34,12 @@ export default function Home() {
               </span>
             </a>
 
-            <nav className="hidden items-center gap-7 text-sm font-medium text-zinc-600 md:flex dark:text-zinc-300">
-              <a href="#about" className="hover:text-orange-500">О нас</a>
-              <a href="#programs" className="hover:text-orange-500">Программы</a>
-              <a href="#team" className="hover:text-orange-500">Команда</a>
-              <a href="#signup" className="hover:text-orange-500">Записаться</a>
+            <nav className="hidden items-center gap-5 text-xs font-medium text-zinc-600 md:flex lg:gap-7 lg:text-sm dark:text-zinc-300">
+              <a href="#about" className="whitespace-nowrap hover:text-orange-500">О нас</a>
+              <a href="#programs" className="whitespace-nowrap hover:text-orange-500">Программы</a>
+              <a href="#team" className="whitespace-nowrap hover:text-orange-500">Команда</a>
+              <a href="#faq" className="whitespace-nowrap hover:text-orange-500">Часто задаваемые вопросы</a>
+              <a href="#signup" className="whitespace-nowrap hover:text-orange-500">Записаться</a>
             </nav>
 
             <div className="flex items-center gap-3">
@@ -72,6 +74,14 @@ export default function Home() {
               </Link>
             </div>
           </div>
+
+          <nav className="flex items-center gap-4 overflow-x-auto border-t border-orange-100/70 px-6 py-2 text-xs font-medium text-zinc-600 md:hidden dark:border-zinc-800 dark:text-zinc-300">
+            <a href="#about" className="whitespace-nowrap hover:text-orange-500">О нас</a>
+            <a href="#programs" className="whitespace-nowrap hover:text-orange-500">Программы</a>
+            <a href="#team" className="whitespace-nowrap hover:text-orange-500">Команда</a>
+            <a href="#faq" className="whitespace-nowrap hover:text-orange-500">Часто задаваемые вопросы</a>
+            <a href="#signup" className="whitespace-nowrap hover:text-orange-500">Записаться</a>
+          </nav>
         </header>
 
         {/* Hero */}
@@ -130,6 +140,8 @@ export default function Home() {
           <TeamSection />
         </section>
 
+        <FaqSection />
+
         <TrialSignupSection />
 
         {/* Footer */}
@@ -149,6 +161,8 @@ export default function Home() {
                 <a href="#about" className="hover:text-orange-500">О нас</a>
                 <a href="#programs" className="hover:text-orange-500">Программы</a>
                 <a href="#team" className="hover:text-orange-500">Команда</a>
+                <a href="#faq" className="hover:text-orange-500">Часто задаваемые вопросы</a>
+                <a href="#signup" className="hover:text-orange-500">Записаться</a>
               </nav>
             </div>
 

@@ -5,8 +5,10 @@ import { useState } from "react";
 const GRADE_OPTIONS = ["4 класс", "5 класс", "6 класс"] as const;
 
 export function TrialSignupSection() {
-  const [parentName, setParentName] = useState("");
-  const [childName, setChildName] = useState("");
+  const [parentFirstName, setParentFirstName] = useState("");
+  const [parentLastName, setParentLastName] = useState("");
+  const [childFirstName, setChildFirstName] = useState("");
+  const [childLastName, setChildLastName] = useState("");
   const [childGrade, setChildGrade] = useState<string>("4 класс");
   const [contact, setContact] = useState("");
   const [studentConsent, setStudentConsent] = useState(false);
@@ -19,6 +21,16 @@ export function TrialSignupSection() {
     e.preventDefault();
     setError(null);
 
+    if (
+      parentFirstName.trim().length < 2 ||
+      parentLastName.trim().length < 2 ||
+      childFirstName.trim().length < 2 ||
+      childLastName.trim().length < 2
+    ) {
+      setError("Укажите имя и фамилию родителя, а также имя и фамилию ученика.");
+      return;
+    }
+
     if (!studentConsent || !parentConsent) {
       setError(
         "Для участия в отборе нужно подтвердить согласие ученика и согласие родителей."
@@ -28,10 +40,16 @@ export function TrialSignupSection() {
 
     setSubmitting(true);
     try {
+      const parentName = `${parentFirstName.trim()} ${parentLastName.trim()}`;
+      const childName = `${childFirstName.trim()} ${childLastName.trim()}`;
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          parentFirstName: parentFirstName.trim(),
+          parentLastName: parentLastName.trim(),
+          childFirstName: childFirstName.trim(),
+          childLastName: childLastName.trim(),
           parentName,
           childName,
           childAge: childGrade,
@@ -45,8 +63,10 @@ export function TrialSignupSection() {
         return;
       }
       setSubmitted(true);
-      setParentName("");
-      setChildName("");
+      setParentFirstName("");
+      setParentLastName("");
+      setChildFirstName("");
+      setChildLastName("");
       setContact("");
       setStudentConsent(false);
       setParentConsent(false);
@@ -67,7 +87,7 @@ export function TrialSignupSection() {
           {/* Free Pilot Course & Selection Requirements */}
           <div className="space-y-5 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-              Пилотный запуск · Полностью бесплатно (0 ₽)
+              Пилотный запуск · Полностью бесплатно (0 ₸)
             </div>
 
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
@@ -179,27 +199,59 @@ export function TrialSignupSection() {
                   </div>
                 )}
 
-                <input
-                  type="text"
-                  required
-                  value={parentName}
-                  onChange={(e) => setParentName(e.target.value)}
-                  placeholder="Имя родителя"
-                  className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                />
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    Данные родителя
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      value={parentFirstName}
+                      onChange={(e) => setParentFirstName(e.target.value)}
+                      placeholder="Имя родителя"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={parentLastName}
+                      onChange={(e) => setParentLastName(e.target.value)}
+                      placeholder="Фамилия родителя"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                  </div>
+                </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <input
-                    type="text"
-                    required
-                    value={childName}
-                    onChange={(e) => setChildName(e.target.value)}
-                    placeholder="Имя ученика"
-                    className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                  />
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    Данные ученика
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      value={childFirstName}
+                      onChange={(e) => setChildFirstName(e.target.value)}
+                      placeholder="Имя ученика"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={childLastName}
+                      onChange={(e) => setChildLastName(e.target.value)}
+                      placeholder="Фамилия ученика"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                   <select
                     value={childGrade}
                     onChange={(e) => setChildGrade(e.target.value)}
+                    aria-label="Класс ученика"
                     className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
                   >
                     {GRADE_OPTIONS.map((g) => (
@@ -208,16 +260,15 @@ export function TrialSignupSection() {
                       </option>
                     ))}
                   </select>
+                  <input
+                    type="text"
+                    required
+                    value={contact}
+                    onChange={(e) => setContact(e.target.value)}
+                    placeholder="Telegram (@username) или телефон"
+                    className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 sm:col-span-2 dark:border-zinc-800 dark:bg-zinc-900"
+                  />
                 </div>
-
-                <input
-                  type="text"
-                  required
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  placeholder="Telegram (@username) или телефон"
-                  className="w-full rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
-                />
 
                 <div className="space-y-2 rounded-2xl border border-orange-100 bg-white p-3 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
                   <label className="flex cursor-pointer items-start gap-2">
