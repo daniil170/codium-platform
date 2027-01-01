@@ -216,6 +216,22 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                   );
                 })}
               </nav>
+              <div className="mt-3 flex flex-wrap gap-3 border-t border-orange-100 pt-2.5 text-[11px] font-semibold text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                <Link
+                  href="/privacy"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-orange-500"
+                >
+                  Политика конфиденциальности
+                </Link>
+                <Link
+                  href="/terms"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-orange-500"
+                >
+                  Условия пользования
+                </Link>
+              </div>
             </div>
           )}
         </header>
@@ -242,12 +258,24 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
                 );
               })}
 
-              <div className="mt-4 border-t border-orange-100 pt-3 dark:border-zinc-800">
+              <div className="mt-4 space-y-1 border-t border-orange-100 pt-3 dark:border-zinc-800">
                 <Link
                   href="/"
                   className="block rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-orange-500 dark:text-zinc-400"
                 >
                   ← Вернуться на лендинг
+                </Link>
+                <Link
+                  href="/privacy"
+                  className="block rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-zinc-500 hover:text-orange-500 dark:text-zinc-400"
+                >
+                  Политика конфиденциальности
+                </Link>
+                <Link
+                  href="/terms"
+                  className="block rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-zinc-500 hover:text-orange-500 dark:text-zinc-400"
+                >
+                  Условия пользования
                 </Link>
               </div>
             </nav>

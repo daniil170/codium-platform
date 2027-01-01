@@ -46,6 +46,16 @@ export async function POST(req: Request) {
     const contact = String(body?.contact ?? "").trim().slice(0, 120);
     const plan = body?.plan === "basic" ? "basic" : "extended";
 
+    if (body?.acceptedLegal !== true) {
+      return NextResponse.json(
+        {
+          error:
+            "Необходимо принять Условия пользования и Политику конфиденциальности",
+        },
+        { status: 400 }
+      );
+    }
+
     const parentParts = parentName.split(/\s+/).filter((p) => p.length >= 2);
     const childParts = childName.split(/\s+/).filter((p) => p.length >= 2);
 

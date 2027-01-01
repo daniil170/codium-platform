@@ -4,6 +4,7 @@ import { Geist, Geist_Mono, JetBrains_Mono, Onest } from "next/font/google";
 import "./globals.css";
 import { CodiBotAssistantWidget } from "@/components/robot/CodiBotAssistantWidget";
 import { PwaManager } from "@/components/PwaManager";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <CodiBotAssistantWidget />
           </Suspense>
           <PwaManager />
+          <CookieConsentBanner />
         </div>
       </body>
     </html>
