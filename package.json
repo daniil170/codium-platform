@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:push": "prisma db push",
-    "test:e2e": "node scripts/verify-e2e.mjs"
+    "test:e2e": "node scripts/prisma-local.mjs && npx next build && node scripts/verify-e2e.mjs"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
