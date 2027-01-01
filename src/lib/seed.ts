@@ -18,6 +18,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.$transaction([
     prisma.attendance.deleteMany(),
     prisma.activityLog.deleteMany(),
+    prisma.certificate.deleteMany(),
     prisma.callMessage.deleteMany(),
     prisma.callRoom.deleteMany(),
     prisma.chatMessage.deleteMany(),

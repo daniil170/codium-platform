@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/components/UserProvider";
 import { LearningTownCard } from "@/components/robot/LearningTownCard";
+import { CertificateCard } from "@/components/CertificateCard";
+import type { CertificateRecord } from "@/lib/certificate";
 
 interface LessonItem {
   id: string;
@@ -45,6 +47,7 @@ export default function PlatformDashboardPage() {
   const [dailyCompleted, setDailyCompleted] = useState(false);
   const [dailyAnswer, setDailyAnswer] = useState("");
   const [dailyNotice, setDailyNotice] = useState<string | null>(null);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -52,8 +55,9 @@ export default function PlatformDashboardPage() {
       fetch("/api/homeworks").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/league").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/daily-prompt").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/certificates").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([lessonData, hwData, leagueData, dailyData]) => {
+      .then(([lessonData, hwData, leagueData, dailyData, certData]) => {
         if (lessonData) {
           setLessons(lessonData.lessons ?? []);
           setNews(lessonData.news ?? []);
@@ -75,6 +79,9 @@ export default function PlatformDashboardPage() {
             setDailyHint(dailyData.challenge.promptHint);
           }
           setDailyCompleted(Boolean(dailyData.completedToday));
+        }
+        if (certData?.certificates) {
+          setCertificates(certData.certificates);
         }
       })
       .catch(() => {});
@@ -308,6 +315,56 @@ export default function PlatformDashboardPage() {
             </ul>
           )}
         </div>
+      </div>
+
+      {/* Course Certificates in Student Profile */}
+      <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold">Мои сертификаты Codium School</h3>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Именной диплом об окончании курса с номером и QR-подтверждением подлинности.
+            </p>
+          </div>
+          {certificates.length > 0 && (
+            <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              Выдано: {certificates.length}
+            </span>
+          )}
+        </div>
+
+        {certificates.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-orange-200 bg-[#FFFBF7] p-5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+            После завершения курса и сдачи финального проекта преподаватель выдаст тебе сертификат — он сразу сохранится здесь, и его можно будет распечатать или сохранить в PDF.
+          </div>
+        ) : (
+          <div className="mt-4 space-y-5">
+            {certificates.map((cert) => (
+              <div
+                key={cert.id}
+                className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-orange-600 dark:text-orange-400">
+                      {cert.certificateNumber}
+                    </span>
+                    <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                      {cert.courseTitle} · {cert.issuedDateLabel}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/cert/${cert.certificateNumber}`}
+                    className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-orange-600"
+                  >
+                    Распечатать / Скачать PDF →
+                  </Link>
+                </div>
+                <CertificateCard certificate={cert} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

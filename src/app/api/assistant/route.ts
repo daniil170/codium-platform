@@ -129,7 +129,7 @@ export async function POST(req: Request) {
 
   // 2. TEACHER FULL MANAGER MODE
   if (user.role === "teacher") {
-    const [groups, students, lessons, homeworks, leads, callRoom] =
+    const [groups, students, lessons, homeworks, leads, callRoom, certificates] =
       await Promise.all([
         prisma.group.findMany({
           include: { _count: { select: { students: true } } },
@@ -152,6 +152,15 @@ export async function POST(req: Request) {
         }),
         prisma.trialLead.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
         prisma.callRoom.findFirst(),
+        prisma.certificate.findMany({
+          orderBy: { issuedAt: "desc" },
+          select: {
+            certificateNumber: true,
+            studentName: true,
+            courseTitle: true,
+            issuedDateLabel: true,
+          },
+        }),
       ]);
 
     const nextLesson =
@@ -217,6 +226,8 @@ export async function POST(req: Request) {
       callRoom: callRoom
         ? { title: callRoom.title, zoomUrl: callRoom.zoomUrl }
         : null,
+      certificatesIssuedCount: certificates.length,
+      certificates: certificates.slice(0, 15),
     };
 
     const geminiRaw = await callGemini({
@@ -326,20 +337,22 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({
-      answer: `Я менеджер школы! Сейчас в базе: групп — ${groups.length}, учеников — ${students.length}, уроков — ${lessons.length}, ДЗ на проверке — ${pendingHws.length}, новых заявок — ${newLeads.length}. Спросите меня про любой урок, ученика, ДЗ или заявку!`,
+      answer: `Я менеджер школы! Сейчас в базе: групп — ${groups.length}, учеников — ${students.length}, уроков — ${lessons.length}, ДЗ на проверке — ${pendingHws.length}, новых заявок — ${newLeads.length}, выданных сертификатов — ${certificates.length}. Спросите меня про любой урок, ученика, ДЗ или заявку!`,
       action: "wave",
     });
   }
 
   // 3. STUDENT OR PARENT MODE
-  const [lessons, homeworks, allStudents] = await Promise.all([
+  const targetStudentId =
+    user.role === "parent" && user.children && user.children.length > 0
+      ? user.children[0].id
+      : user.id;
+
+  const [lessons, homeworks, allStudents, myCertificates] = await Promise.all([
     prisma.lesson.findMany({ orderBy: { number: "asc" } }),
     prisma.homework.findMany({
       where: {
-        studentId:
-          user.role === "parent" && user.children && user.children.length > 0
-            ? user.children[0].id
-            : user.id,
+        studentId: targetStudentId,
       },
       orderBy: { lessonNumber: "asc" },
     }),
@@ -347,6 +360,15 @@ export async function POST(req: Request) {
       where: { role: "student" },
       orderBy: [{ xp: "desc" }, { createdAt: "asc" }],
       select: { id: true },
+    }),
+    prisma.certificate.findMany({
+      where: { studentId: targetStudentId },
+      orderBy: { issuedAt: "desc" },
+      select: {
+        certificateNumber: true,
+        courseTitle: true,
+        issuedDateLabel: true,
+      },
     }),
   ]);
 
@@ -382,6 +404,7 @@ export async function POST(req: Request) {
       coins: c.coins,
       plan: c.plan,
     })),
+    certificates: myCertificates,
   };
 
   const geminiRaw = await callGemini({

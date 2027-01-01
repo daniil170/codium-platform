@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { LearningTownCard } from "@/components/robot/LearningTownCard";
+import { CertificateCard } from "@/components/CertificateCard";
+import type { CertificateRecord } from "@/lib/certificate";
 
 interface ChildData {
   id: string;
@@ -42,37 +45,55 @@ export default function ParentPage() {
   const [child, setChild] = useState<ChildData | null>(null);
   const [linkCode, setLinkCode] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
 
   const loadChild = useCallback(async (childId?: string) => {
     const query = childId ? `?childId=${encodeURIComponent(childId)}` : "";
-    const res = await fetch(`/api/parent/dashboard${query}`, {
-      cache: "no-store",
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setChildrenList(data.childrenList ?? []);
-    setChild(data.child ?? null);
-    if (data.child?.id) {
-      setSelectedChildId(data.child.id);
+    const [res, certRes] = await Promise.all([
+      fetch(`/api/parent/dashboard${query}`, { cache: "no-store" }),
+      fetch("/api/certificates", { cache: "no-store" }),
+    ]);
+    if (res.ok) {
+      const data = await res.json();
+      setChildrenList(data.childrenList ?? []);
+      setChild(data.child ?? null);
+      if (data.child?.id) {
+        setSelectedChildId(data.child.id);
+      }
+      if (data.child?.linkCode) {
+        setLinkCode(data.child.linkCode);
+      }
     }
-    if (data.child?.linkCode) {
-      setLinkCode(data.child.linkCode);
+    if (certRes.ok) {
+      const certData = await certRes.json();
+      setCertificates(certData.certificates ?? []);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/parent/dashboard", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setChildrenList(data.childrenList ?? []);
-        setChild(data.child ?? null);
-        if (data.child?.id) {
-          setSelectedChildId(data.child.id);
+    Promise.all([
+      fetch("/api/parent/dashboard", { cache: "no-store" }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+      fetch("/api/certificates", { cache: "no-store" }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+    ])
+      .then(([data, certData]) => {
+        if (!active) return;
+        if (data) {
+          setChildrenList(data.childrenList ?? []);
+          setChild(data.child ?? null);
+          if (data.child?.id) {
+            setSelectedChildId(data.child.id);
+          }
+          if (data.child?.linkCode) {
+            setLinkCode(data.child.linkCode);
+          }
         }
-        if (data.child?.linkCode) {
-          setLinkCode(data.child.linkCode);
+        if (certData) {
+          setCertificates(certData.certificates ?? []);
         }
       })
       .catch(() => {});
@@ -302,6 +323,49 @@ export default function ParentPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Child Certificates */}
+      {child && (
+        <div className="rounded-2xl border border-orange-100 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold">Сертификаты ребёнка</h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Официальный сертификат об окончании курса с проверкой по QR-коду и печатью в PDF.
+              </p>
+            </div>
+          </div>
+          {certificates.filter((c) => c.studentId === child.id).length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-orange-200 bg-[#FFFBF7] p-5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+              После завершения курса преподаватель выдаст сертификат — он появится в этом разделе и в профиле ученика.
+            </div>
+          ) : (
+            <div className="mt-4 space-y-5">
+              {certificates
+                .filter((c) => c.studentId === child.id)
+                .map((cert) => (
+                  <div
+                    key={cert.id}
+                    className="space-y-3 rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 dark:border-zinc-800 dark:bg-zinc-950"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-orange-600 dark:text-orange-400">
+                        {cert.certificateNumber} · {cert.issuedDateLabel}
+                      </span>
+                      <Link
+                        href={`/cert/${cert.certificateNumber}`}
+                        className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-orange-600"
+                      >
+                        Распечатать / Скачать PDF →
+                      </Link>
+                    </div>
+                    <CertificateCard certificate={cert} />
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       )}
     </div>
