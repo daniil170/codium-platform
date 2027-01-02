@@ -39,7 +39,7 @@ export function CookieConsentBanner() {
     <div
       role="dialog"
       aria-label="Уведомление об использовании файлов cookie"
-      className="fixed inset-x-3 bottom-4 z-50 mx-auto max-w-xl rounded-2xl border border-orange-200 bg-white/95 p-4 shadow-xl backdrop-blur-md sm:inset-x-auto sm:left-1/2 sm:w-full sm:-translate-x-1/2 dark:border-zinc-700 dark:bg-zinc-900/95"
+      className="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-xl rounded-2xl border border-orange-200 bg-white/95 p-4 shadow-xl backdrop-blur-md sm:inset-x-auto sm:left-1/2 sm:w-full sm:-translate-x-1/2 dark:border-zinc-700 dark:bg-zinc-900/95"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">

@@ -179,7 +179,7 @@ export function CodiBotAssistantWidget() {
       : "Коди-Бот · Гид Codium";
 
   return (
-    <div className="pointer-events-none fixed bottom-3 right-3 z-50 flex flex-col items-end gap-2 sm:bottom-4 sm:right-4">
+    <div className="pointer-events-none fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 sm:bottom-4 sm:right-4">
       {open && (
         <div className="pointer-events-auto w-[320px] overflow-hidden rounded-2xl border border-orange-200/80 bg-[#12151e]/95 text-zinc-100 shadow-2xl backdrop-blur-xl sm:w-96">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
