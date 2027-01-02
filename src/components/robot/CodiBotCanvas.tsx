@@ -92,14 +92,14 @@ export function CodiBotCanvas({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 0.94;
     container.appendChild(renderer.domElement);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.34;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -116,18 +116,18 @@ export function CodiBotCanvas({
       camera.lookAt(...cameraTarget);
     }
 
-    const hemi = new THREE.HemisphereLight("#ffffff", "#fed7aa", 1.1);
+    const hemi = new THREE.HemisphereLight("#fff7ed", "#52525b", 0.55);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight("#fffaf0", 1.65);
+    const keyLight = new THREE.DirectionalLight("#fffaf0", 1.35);
     keyLight.position.set(2.8, 5.2, 4.6);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight("#e0e7ff", 0.9);
+    const fillLight = new THREE.DirectionalLight("#e0e7ff", 0.45);
     fillLight.position.set(-3.4, 2.6, 3.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight("#a5b4fc", 1.0);
+    const rimLight = new THREE.DirectionalLight("#818cf8", 0.7);
     rimLight.position.set(-1.5, 3.0, -4.0);
     scene.add(rimLight);
 
