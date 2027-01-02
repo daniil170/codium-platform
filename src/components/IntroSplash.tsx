@@ -44,7 +44,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
       style={{
         transition: "transform 700ms cubic-bezier(0.76, 0, 0.24, 1)",
       }}
-      className={`fixed inset-0 z-50 flex flex-col justify-between bg-[#FFFBF7] px-6 py-8 text-zinc-900 sm:px-12 sm:py-10 ${
+      className={`fixed inset-0 z-[100] flex flex-col justify-between bg-[#FFFBF7] px-6 py-8 text-zinc-900 sm:px-12 sm:py-10 ${
         curtainUp ? "-translate-y-full" : "translate-y-0"
       }`}
     >
@@ -83,14 +83,15 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
         </div>
 
         {/* Clean Floating 3D Mascot waving hello */}
-        <div className="relative flex h-56 items-center justify-center sm:h-72 md:col-span-5">
+        <div className="relative flex h-[320px] items-center justify-center sm:h-[420px] md:col-span-5">
           <CodiBotCanvas
             action="wave"
             expression="happy"
             idleLife={false}
             followCursor={true}
             enableOrbit={false}
-            cameraPosition={[0.55, 1.35, 3.05]}
+            cameraPosition={[0, 1.32, 4.55]}
+            cameraTarget={[0, 1.18, 0]}
           />
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createCodiumRobot } from "@/lib/robot/createCodiumRobot";
 import {
   RobotAnimator,
@@ -26,6 +27,8 @@ export interface CodiBotCanvasProps {
   triggerQuirk?: { quirk: IdleQuirk; id: number } | null;
   /** Позиция камеры по умолчанию */
   cameraPosition?: [number, number, number];
+  /** Точка взгляда камеры по умолчанию */
+  cameraTarget?: [number, number, number];
   /** Сохранять буфер WebGL для скриншотов / печати */
   preserveDrawingBuffer?: boolean;
   /** Колбэк для получения PNG-снимка 3D-робота (например, для PDF/печати) */
@@ -43,6 +46,7 @@ export function CodiBotCanvas({
   enableOrbit = false,
   triggerQuirk = null,
   cameraPosition = [0.55, 1.55, 3.65],
+  cameraTarget = [0, 1.22, 0],
   preserveDrawingBuffer = false,
   onSnapshot,
   onClick,
@@ -85,38 +89,46 @@ export function CodiBotCanvas({
       preserveDrawingBuffer,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
     container.appendChild(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.72;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     let controls: OrbitControls | null = null;
     if (enableOrbit) {
       controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 1.22, 0);
+      controls.target.set(...cameraTarget);
       controls.enablePan = false;
       controls.enableZoom = false;
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.update();
     } else {
-      camera.lookAt(0, 1.22, 0);
+      camera.lookAt(...cameraTarget);
     }
 
-    const hemi = new THREE.HemisphereLight("#ffffff", "#262b3d", 1.05);
+    const hemi = new THREE.HemisphereLight("#ffffff", "#fed7aa", 1.1);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight("#fff7ed", 2.1);
-    keyLight.position.set(3.2, 5.2, 4.4);
+    const keyLight = new THREE.DirectionalLight("#fffaf0", 1.65);
+    keyLight.position.set(2.8, 5.2, 4.6);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight("#e0e7ff", 0.85);
-    fillLight.position.set(-3.8, 2.8, 2.4);
+    const fillLight = new THREE.DirectionalLight("#e0e7ff", 0.9);
+    fillLight.position.set(-3.4, 2.6, 3.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight("#818cf8", 1.4);
-    rimLight.position.set(-1.5, 3.2, -4.0);
+    const rimLight = new THREE.DirectionalLight("#a5b4fc", 1.0);
+    rimLight.position.set(-1.5, 3.0, -4.0);
     scene.add(rimLight);
 
     const rig = createCodiumRobot();
@@ -190,6 +202,7 @@ export function CodiBotCanvas({
       window.removeEventListener("pointermove", onPointerMove);
       resizeObserver.disconnect();
       controls?.dispose();
+      envRT.dispose();
       rig.dispose();
       renderer.dispose();
       animatorRef.current = null;
